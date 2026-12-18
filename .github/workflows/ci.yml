@@ -1,0 +1,67 @@
+name: Verify MarketPulse
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - name: Scan tracked files for common credential formats
+        shell: bash
+        run: |
+          pattern='sb_secret_[a-zA-Z0-9_-]{20,}|gh[pousr]_[a-zA-Z0-9]{36}|-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----'
+          if git grep -l -E -- "$pattern"; then
+            echo "A tracked file matches a credential pattern."
+            exit 1
+          else
+            result=$?
+            if [[ "$result" != 1 ]]; then
+              exit "$result"
+            fi
+          fi
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture-password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - name: Apply migrations and test access policies
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          psql_test() {
+            docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -q -v ON_ERROR_STOP=1
+          }
+          psql_test < supabase/tests/auth-stub.sql
+          for migration in supabase/migrations/*.sql; do
+            psql_test < "$migration"
+          done
+          psql_test < supabase/tests/storage.sql

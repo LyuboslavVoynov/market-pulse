@@ -1,0 +1,52 @@
+name: Refresh market data
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Data to refresh
+        type: choice
+        options:
+          - quotes
+          - fred
+        default: quotes
+  schedule:
+    - cron: "37 15 * * 1-5"
+    - cron: "42 21 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketpulse-data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.event_name == 'workflow_dispatch' || vars.MARKETPULSE_ENABLE_SCHEDULED_INGEST == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Refresh selected provider
+        shell: bash
+        env:
+          INPUT_KIND: ${{ inputs.kind }}
+          SCHEDULE: ${{ github.event.schedule }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          FRED_STORAGE_AUTHORIZED: ${{ vars.FRED_STORAGE_AUTHORIZED }}
+          QUOTE_STORAGE_AUTHORIZED: ${{ vars.QUOTE_STORAGE_AUTHORIZED }}
+        run: |
+          kind="${INPUT_KIND:-quotes}"
+          if [[ "$SCHEDULE" == "42 21 * * 1-5" ]]; then
+            kind=fred
+          fi
+          npm run ingest -- "$kind"
