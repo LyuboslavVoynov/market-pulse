@@ -13,7 +13,7 @@ async function read(url: string) {
   return response;
 }
 
-async function sentiment(today: string) {
+async function primary(today: string) {
   const response = await read("https://feargreedflow.com/api/fear-greed");
   const { dates, values } = await response.json();
   if (!Array.isArray(dates) || !Array.isArray(values) || dates.length !== values.length) return null;
@@ -21,10 +21,41 @@ async function sentiment(today: string) {
     const date = dates[index];
     const score = values[index];
     if (typeof date === "string" && isIsoDate(date) && date <= today && Number.isFinite(score) && score >= 0 && score <= 100) {
-      return { date, score: Math.round(score) };
+      return { date, score: Math.round(score), source: "Feargreedflow" };
     }
   }
   return null;
+}
+
+async function archive(today: string) {
+  const response = await read("https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/main/fear-greed.csv");
+  const lines = (await response.text()).trim().split("\n");
+  if (lines[0]?.trim() !== "Date,Fear Greed,Rating") return null;
+  for (let i = lines.length - 1; i > 0; i--) {
+    const [date, value] = lines[i].split(",");
+    if (!isIsoDate(date) || date > today || !value?.trim()) continue;
+    const score = Number(value);
+    if (Number.isFinite(score) && score >= 0 && score <= 100) {
+      return {date, score: Math.round(score), source: "Daily archive"};
+    }
+  }
+  return null;
+}
+
+type Reading = NonNullable<Awaited<ReturnType<typeof primary>>>;
+let lastGood: Reading | undefined;
+
+export async function sentiment(today: string) {
+  const recent = (reading: Reading) => reading.date <= today &&
+    Date.parse(today) - Date.parse(reading.date) <= 7 * 86_400_000;
+  const current = await primary(today).catch(() => null);
+  const backup = current && recent(current) && Date.parse(today) - Date.parse(current.date) < 4 * 86_400_000 ? null : await archive(today).catch(() => null);
+  const best = [current, backup, lastGood]
+    .filter((r): r is Reading => !!r && recent(r))
+    .sort((a,b) => b.date.localeCompare(a.date))[0];
+  if (!best) return null;
+  lastGood = best;
+  return {...best, cached: best !== current && best !== backup};
 }
 
 const topics = [

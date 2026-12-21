@@ -237,13 +237,13 @@ function Snapshot() {
         </table>
       </section>
       <div id="news" className={styles.lead}>
-      <section><h2>Fear &amp; Greed <small>{index ? <Fresh label={seriesStatus(index.date,now)} /> : "US equities"}</small></h2>
+      <section><h2>Fear &amp; Greed <small>{index ? <>{index.date.slice(5)} · <Fresh label={index.cached || pulse.isError ? "Stale" : index.source==="Daily archive" ? "Backup" : seriesStatus(index.date,now)} /></> : "US equities"}</small></h2>
         {index ? <Row className={styles.gauge} label="Fear & Greed"
-          takeaway={index.score+"/100 · "+(index.score<45?"Investors appear cautious. Check whether credit spreads are also widening before assuming stress is widespread.":index.score>55?"Investors appear optimistic. If fewer sectors are rising, that confidence may rest on a handful of stocks.":"Sentiment is mixed. Credit spreads and sector breadth may give a clearer read on risk.")}
-          detail="This score summarises US stock market sentiment from 0 to 100. Low readings suggest fear, 45–55 is neutral and high readings suggest greed. Extremes do not predict a reversal." url="https://feargreedflow.com/data">
+          takeaway={index.source+" · "+index.date+" · "+index.score+"/100 · "+(index.score<45?"Investors appear cautious. Check whether credit spreads are also widening before assuming stress is widespread.":index.score>55?"Investors appear optimistic. If fewer sectors are rising, that confidence may rest on a handful of stocks.":"Sentiment is mixed. Credit spreads and sector breadth may give a clearer read on risk.")}
+          detail="This score summarises US stock market sentiment from 0 to 100. Low readings suggest fear, 45–55 is neutral and high readings suggest greed. Extremes do not predict a reversal." url={index.source==="Daily archive" ? "https://github.com/whit3rabbit/fear-greed-data" : "https://feargreedflow.com/data"}>
           <div><strong>{index.score}</strong> / 100 · {index.score < 25 ? "Extreme fear" : index.score < 45 ? "Fear" : index.score <= 55 ? "Neutral" : index.score <= 75 ? "Greed" : "Extreme greed"}</div>
           <div className={styles.scale}><i style={{left: index.score + "%"}} /></div>
-          <small>Feargreedflow · {index.date}</small>
+          <small>{index.source}</small>
         </Row> : <p>{pulse.isPending ? "Loading…" : "Index unavailable"}</p>}
       </section>
       <section><h2>Market drivers <small title="Ranked by US market relevance and recency, with priority for distinct topics">ET · checks every 2 min</small></h2>
