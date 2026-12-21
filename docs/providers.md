@@ -20,6 +20,12 @@ Set `FINNHUB_API_KEY` server-side. The adapter uses the token header and documen
 
 [API docs](https://finnhub.io/docs/api) · [Personal-use pricing and limits](https://finnhub.io/pricing) · [Terms of service](https://finnhub.io/terms-of-service) · [Registration](https://finnhub.io/register)
 
+## Alpaca IEX
+
+Set `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY` in `.env.local` using the keys from your Alpaca Paper Trading dashboard. Leave `FINNHUB_API_KEY` blank to use Alpaca for stock and ETF snapshots. The free Basic feed covers IEX trades. The app polls the latest trade and uses the prior IEX daily close for the change calculation. A trade older than 20 minutes is marked Stale. The Finnhub connection provides the separate US market-session indicator.
+
+[Alpaca dashboard](https://app.alpaca.markets/) · [Plans and API keys](https://docs.alpaca.markets/us/docs/about-market-data-api) · [Snapshot API](https://docs.alpaca.markets/us/reference/stocksnapshots-1)
+
 ## Optional daily equity history
 
 One provider supplies each requested series. Returned bars use completed sessions and always indicate provenance. The optional adapters do not synthesize prices and do not attach a total-return or dividend-adjusted series without a documented data field.
@@ -29,6 +35,7 @@ One provider supplies each requested series. Returned bars use completed session
 | Twelve Data | `TWELVE_DATA_API_KEY` and `TWELVE_DATA_DISPLAY_AUTHORIZED=true` | `/time_series` daily, requesting unadjusted bars. The Basic plan lists 8 credits per minute and 800 per day, with internal non-display use. Use the display setting only when entitled to the intended display. |
 | FMP | `FMP_API_KEY` and `FMP_DISPLAY_AUTHORIZED=true` | `/stable/historical-price-eod/full`. Basic historically covers selected symbols under a 250-call daily budget. Display requires an appropriate agreement. Do not assume a particular account can access the requested symbol and window. |
 | Alpha Vantage | `ALPHA_VANTAGE_API_KEY` | `TIME_SERIES_DAILY` compact, up to 100 recent unadjusted daily bars. The official free limit is 25 requests per day. The response does not include the dividend- and split-adjusted close. Individual personal use only unless separately licensed. |
+| Alpaca IEX | `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY` | Unadjusted daily bars built from IEX trades. Used when the other history providers are unavailable or unconfigured. [Historical bars API](https://docs.alpaca.markets/us/reference/stockbars) |
 
 Each adapter has a local request budget, timeout, short retry for network and server failures, and cooldown for provider throttling. These limits and health counters apply per process. Deployments with multiple processes or a separate scheduler share provider-side account quotas.
 
@@ -42,6 +49,17 @@ Both direct adapters use documented public URLs and need no API key. MarketPulse
 - U.S. Treasury Fiscal Data publishes the Daily Treasury Statement through its open-data API. For the modern statement layout from 18 April 2022, the official notes direct readers to the TGA Closing Balance row's `open_today_bal` value because `close_today_bal` is null. The adapter presents that daily closing cash balance in millions of US dollars. The weekly Federal Reserve balance sheet series `WTREGEN` has a different definition and frequency. [Treasury API docs](https://fiscaldata.treasury.gov/api-documentation/) · [Daily Treasury Statement field and layout notes](https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/operating-cash-balance/)
 
 ## Verify public feeds
+
+With the dev server running and demo mode disabled, the MarketPulse API provides these read endpoints. They work in local setup mode and require a workspace session in production.
+
+| Endpoint | Query parameters |
+| --- | --- |
+| `/api/macro/sofr` | `limit` from 1 to 365, default 60 |
+| `/api/macro/treasury-cash` | Optional `start` and `end` in `YYYY-MM-DD` format. `limit` from 1 to 365, default 60 |
+| `/api/positioning/cot` | `offset`, default 0. Returns up to 200 rows and the total count. |
+| `/api/providers/health` | Includes the process-local status of these three feeds. |
+
+The macro endpoints return observations in date order, with series metadata, units, source and freshness. Check `state` for provider availability.
 
 From the project directory, run the production CFTC, New York Fed and Treasury adapters against their public endpoints. The command makes read-only requests, omits the optional CFTC token, prints the result status and newest observation date, and exits with an error if a feed fails.
 

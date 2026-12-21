@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fredBasisPointScale, getEconomicCalendar, getMacroSeries, parseFredObservations } from "../lib/providers/fred";
 import { getMarketQuotes, parseFinnhubQuote } from "../lib/providers/finnhub";
 import { getMarketHistory } from "../lib/providers/history";
+import { getMarketQuotes as getConfiguredQuotes } from "../lib/providers/market";
 import { getNyFedSofr, getTreasuryCashBalance } from "../lib/providers/public-economics";
 import { createTransport } from "../lib/providers/transport";
 
@@ -12,6 +13,49 @@ afterEach(() => {
 });
 
 const exampleQuote = {c: 109.25, pc: 110, o: 110.1, h: 110.2, l: 108.8, t: 1_768_410_000};
+
+describe("Alpaca IEX quote normalization", () => {
+  function configureAlpaca() {
+    vi.stubEnv("FINNHUB_API_KEY", "");
+    vi.stubEnv("ALPACA_API_KEY_ID", "test-id");
+    vi.stubEnv("ALPACA_API_SECRET_KEY", "test-secret");
+  }
+
+  it("batches symbols and compares after-hours trades with the correct New York trading day", async () => {
+    configureAlpaca();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-05T00:05:00Z"));
+    const fetcher = vi.fn<(url: URL, options: RequestInit) => Promise<Response>>(async () => Response.json({
+      AAPL: {
+        latestTrade: { t: "2026-06-05T00:00:00.123456Z", p: 201 },
+        dailyBar: { t: "2026-06-04T04:00:00Z", c: 200.50, o: 198 },
+        prevDailyBar: { t: "2026-06-03T04:00:00Z", c: 200 },
+      },
+    }));
+    vi.stubGlobal("fetch", fetcher);
+
+    expect(await getConfiguredQuotes(["aapl", "MSFT"])).toMatchObject({
+      state: "partial",
+      data: [{symbol: "AAPL", price: 201, previousClose: 200, open: 198, change: 1,
+        provider: "Alpaca IEX", observedAt: "2026-06-05T00:00:00.123Z", freshness: "DELAYED"}],
+      failures: { MSFT: expect.any(String) },
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [[url, options]] = fetcher.mock.calls;
+    expect(url.origin).toBe("https://data.alpaca.markets");
+    expect(url.searchParams.toString()).toBe("symbols=AAPL%2CMSFT&feed=iex");
+    expect(options.headers).toEqual({ "APCA-API-KEY-ID": "test-id", "APCA-API-SECRET-KEY": "test-secret" });
+  });
+
+  it("tells the dashboard to withhold stored results when Alpaca denies access", async () => {
+    configureAlpaca();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
+
+    expect(await getConfiguredQuotes(["SPY"])).toMatchObject({
+      state: "unavailable", data: [], authorizationDeniedSymbols: ["SPY"],
+    });
+  });
+});
 
 describe("Finnhub quote normalization", () => {
   it("uses the source timestamp and does not present a polled snapshot as live", () => {

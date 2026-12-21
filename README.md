@@ -14,7 +14,7 @@ npm run dev
 
 Open [Trading Desk](http://127.0.0.1:3000). Development can run with no provider keys and shows available public data plus gaps for unconfigured feeds. Set `ENABLE_DEMO_MODE=true` in `.env.local` to use the labelled sample snapshot. Restart the server after changing configuration.
 
-Configure Supabase to sign in and save private watchlists, alert rules, or DTCC imports. Configure FRED for credit spreads, the economic calendar, and policy-rate history, Finnhub for equity quotes and market status, and a supported historical provider for equity charts. New York Fed SOFR, Treasury cash balances, and CFTC positioning use public sources. Production requires Supabase authentication.
+Configure Supabase to sign in and save private watchlists, alert rules, or DTCC imports. Configure FRED for credit spreads, the economic calendar, and policy-rate history. Use Finnhub or Alpaca IEX for equity quotes, Finnhub for market status, and a supported historical provider for equity charts. New York Fed SOFR, Treasury cash balances, and CFTC positioning use public sources. Production requires Supabase authentication.
 
 ## Data and deployment
 
