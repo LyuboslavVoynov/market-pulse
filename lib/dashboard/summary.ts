@@ -1,17 +1,14 @@
 import { liquidityReading, volatilityReading } from "./conditions";
 import { marketRegime } from "./regime";
+import { closeGap } from "./benchmarks";
 import { divergences } from "./divergences";
 import { subDays } from "date-fns";
 import { relativeStrength } from "@/lib/analytics/series";
 import { getCftcPositioning } from "@/lib/intelligence/cftc";
 import { fredBasisPointScale, getMacroSeries } from "@/lib/providers/fred";
 import { getMarketHistory } from "@/lib/providers/history";
-import { getAlpacaQuotes } from "@/lib/providers/alpaca";
-import type { Quote } from "@/lib/providers/types";
-import { type Metric, type MarketSummaryData, type SummaryTrend } from "./model";
-import { instrumentNames, sectorSymbols, benchmarkSymbols } from "./navigation";
+import { type MarketSummaryData, type SummaryTrend } from "./model";
 
-const instruments = [...benchmarkSymbols, ...sectorSymbols, "DIA", "GLD", "USO", "UUP", "EFA"];
 
 const fredSeries = [
   ["BAMLH0A0HYM2", "High yield", "blue", true], ["BAMLC0A0CM", "Investment grade", "teal", true],
@@ -77,27 +74,21 @@ async function summaryBreadth(start: string) {
 }
 
 
-function quoteMetric(symbol:string,quote?:Quote):Metric {
-  return {symbol,name:instrumentNames[symbol] ?? symbol,value:quote?.price ?? null,
-    change:quote?.changePercent ?? null, freshness:quote?.freshness.toLowerCase() ?? "Unavailable",
-    provider:quote?.provider, asOf:quote?.observedAt, refreshedAt:quote?.retrievedAt};
-}
 export async function getMarketSummary():Promise<MarketSummaryData> {
   const days = 31;
   const start = day(subDays(new Date(), days));
-  const [fred, positioning, {breadth, closes}, quotes] = await Promise.all([
+  const [fred, positioning, {breadth, closes}] = await Promise.all([
     summaryFred(start), summaryPositioning(start), summaryBreadth(start),
-    getAlpacaQuotes(instruments),
+
   ]);
   const trend = (first: number, end: number): SummaryTrend => {
     const series = fred.slice(first, end);
     return { source: "FRED", lines: series.map(item => item.line), note: series.map(item => item.message).find(Boolean) };
   };
-  const bySymbol = new Map(quotes.data.map(quote => [quote.symbol, quote]));
   const today = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/New_York"}).format(new Date());
   const checks = divergences({ ...closes, HY: fred[0].line.points, VIX: fred[2].line.points, US10Y: fred[4].line.points }, today);
   const regime = marketRegime({ ...closes, HY: fred[0].line.points, VIX: fred[2].line.points }, today);
   const series = Object.fromEntries(fred.map(({code,line}) => [code,line.points]));
-  return { liquidity:liquidityReading(series,today), volatilitySignal:volatilityReading(series,today), regime, checks, instruments: instruments.map(symbol => quoteMetric(symbol, bySymbol.get(symbol))),
+  return { spy:closes.SPY, previousGap:closeGap(closes.SPY,closes.RSP), liquidity:liquidityReading(series,today), volatilitySignal:volatilityReading(series,today), regime, checks,
     credit: trend(0, 2), volatility: trend(2, 4), macro: trend(4, fred.findIndex(item => item.code === "WALCL")), positioning, breadth };
 }

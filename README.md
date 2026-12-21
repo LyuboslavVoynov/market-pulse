@@ -8,7 +8,7 @@ Use Node.js 24 and npm. Copy .env.example to .env.local and fill in the three pr
 
 ## Deploy
 
-See [Vercel setup](docs/deployment.md). The dashboard and both JSON endpoints have no built-in authentication. Protect the deployment for private use.
+See [Vercel setup](docs/deployment.md). The dashboard and the four JSON endpoints have no built-in authentication. Protect the deployment for private use.
 
 ## Verify
 
@@ -19,5 +19,5 @@ Run npm run lint, npm run typecheck, npm test and npm run build. To run browser 
 - The five-session regime compares stocks, equal-weight performance, credit spreads and volatility on matching dates. Daily divergences can differ.
 - The weekly liquidity estimate subtracts Treasury cash and overnight reverse repos from Federal Reserve assets. It is not a measure of stock purchases.
 - Futures positions can reflect hedging. Explanations of managers’ motives are possibilities. Signal colours are heuristics, not forecasts.
-- IEX covers one venue. Trade timestamps can be stale. Historical prices are unadjusted. FRED and CFTC figures follow their own publication schedules.
+- IEX covers one venue. Trade labels use the last eligible trade, not the last HTTP response. Live means at most one minute old, delayed means up to 20 minutes, and older trades are stale (including after close). Daily series turn stale after five calendar days and weekly series after eleven. Historical prices are unadjusted. FRED and CFTC figures follow their own publication schedules.
 - Forecasts, news and sentiment depend on third-party feeds. Missing figures are shown as unavailable. Calendar times use Europe/London.

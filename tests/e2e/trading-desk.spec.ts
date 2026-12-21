@@ -2,9 +2,11 @@ import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({page})=>{
   await page.route("**/api/market/pulse",route=>route.fulfill({json:{stories:[],calendar:null,index:null}}));
+  await page.route("**/api/market/calendar",route=>route.fulfill({json:{events:[],start:"2026-12-21",end:"2026-12-27"}}));
+  await page.route("**/api/market/prices",route=>route.fulfill({json:{checkedAt:Date.now(),
+    instruments:[{symbol:"SPY",name:"S&P 500 ETF",value:546.82,change:1.2,asOf:new Date().toISOString()}]}}));
   const empty = {lines:[]};
   await page.route("**/api/market/summary",route=>route.fulfill({json:{
-    instruments:[{symbol:"SPY",name:"S&P 500 ETF",value:546.82,change:1.2,freshness:"delayed"}],
     macro:empty,credit:empty,positioning:empty,volatility:empty,breadth:empty,
   }}));
 });
@@ -17,6 +19,9 @@ test("keeps the snapshot on one laptop screen and reflows on phones", async ({ p
   await expect(page.getByRole("row", { name: /SPY.*546.82/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Fear & Greed/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Market drivers/ })).toBeVisible();
+  await expect(page.getByRole("heading",{name:/Market benchmarks/})).toBeVisible();
+  await expect(page.getByLabel("Leadership gap")).toContainText("Waiting for current trades");
+  await expect(page.getByRole("link",{name:/ICE settlements/})).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(768);
   for (const width of [320, 768, 390]) {
@@ -34,10 +39,12 @@ test("retired private and write routes are unavailable",async({request})=>{
 
 test("polls only while visible and catches up when stale", async ({ page }) => {
   await page.clock.install();
-  const counts = { summary: 0, pulse: 0 };
+  const counts = { summary: 0, pulse: 0, prices: 0, calendar: 0 };
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
     if (path === "/api/market/summary") counts.summary++;
+    if (path === "/api/market/prices") counts.prices++;
+    if (path === "/api/market/calendar") counts.calendar++;
     if (path === "/api/market/pulse") counts.pulse++;
   });
   const visibility = (state: "hidden" | "visible") => page.evaluate(value => {
@@ -49,13 +56,38 @@ test("polls only while visible and catches up when stale", async ({ page }) => {
   await expect(ready).toBeEnabled();
   await expect(page.getByRole("row", { name: /SPY.*546.82/ })).toBeVisible();
   const initial = { ...counts };
-  await page.clock.fastForward(301_000);
-  const second = { summary: initial.summary + 1, pulse: initial.pulse + 1 };
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => counts).toEqual({...initial, prices: initial.prices+1});
+  await expect(ready).toBeEnabled();
+  await page.clock.fastForward(106_000);
+  const second = { ...initial, prices: initial.prices+2, pulse: initial.pulse+1 };
   await expect.poll(() => counts).toEqual(second);
   await expect(ready).toBeEnabled();
   await visibility("hidden");
   await page.clock.fastForward(900_000);
   expect(counts).toEqual(second);
   await visibility("visible");
-  await expect.poll(() => counts).toEqual({ summary: second.summary + 1, pulse: second.pulse + 1 });
+  await expect.poll(() => counts).toEqual({summary:second.summary+1,pulse:second.pulse+1,prices:second.prices+1,calendar:second.calendar+1});
+});
+
+test("calendar checks pending actuals every 30 seconds without refreshing daily data",async({page})=>{
+  const start = Date.parse("2026-12-23T13:30:02Z");
+  await page.clock.install({time:new Date(start)});
+  let calls = 0;
+  let summaries = 0;
+  page.on("request",request=>{if(request.url().endsWith("/summary")) summaries++;});
+  await page.route("**/api/market/calendar",route=>{
+    calls++;
+    return route.fulfill({json:{start:"2026-12-21",end:"2026-12-27",events:[
+      {title:"GDP",date:"2026-12-23",releaseAt:start-2000,actual:calls === 1 ? null : "4.1%"}
+    ]}});
+  });
+  await page.goto("/");
+  await expect(page.getByText("Pending",{exact:true})).toBeVisible();
+  const initial = summaries;
+  await page.clock.fastForward(31000);
+  await expect(page.getByText("4.1%",{exact:true})).toBeVisible();
+  await page.clock.fastForward(31000);
+  expect(calls).toBe(2);
+  expect(summaries).toBe(initial);
 });

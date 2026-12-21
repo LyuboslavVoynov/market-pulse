@@ -53,14 +53,26 @@ async function fedDates(start:string,end:string) {
   return dates.every(group => group.length >= 8) ? dates.flat() : null;
 }
 
-export async function weeklyCalendar(today:string) {
+async function loadSchedule(today:string) {
   const {start,end} = weekOf(today);
   const [fred,dates,rows] = await Promise.all([
     getEconomicCalendar({start,end,limit:1000}),
     fedDates(start,end).catch(() => null), forecasts().catch(() => []),
   ]);
-  const events = await Promise.all(weeklyEvents(today,fred.data,dates ?? []).map(async event =>
-    ({ ...event, ...await figures(event,today,rows) })));
-  return {start,end,events,
+  const events = weeklyEvents(today,fred.data,dates ?? []);
+  return {start,end,events,rows,
     missing:[fred.state !== "ok" && "FRED", !dates && "Fed"].filter(Boolean).join(" + ")};
+}
+
+
+// Fast release checks reuse the schedule, not the reported figures.
+let schedule: { day:string; until:number; data:Awaited<ReturnType<typeof loadSchedule>> } | undefined;
+export async function weeklyCalendar(today:string) {
+  if (!schedule || schedule.day !== today || schedule.until <= Date.now()) {
+    const data = await loadSchedule(today);
+    schedule = {day:today,until:Date.now()+(data.missing || !data.rows.length ? 60_000 : 900_000),data};
+  }
+  const {events,rows,...week} = schedule.data;
+  return {...week,events:await Promise.all(events.map(async event =>
+    ({ ...event, ...await figures(event,today,rows) })))};
 }

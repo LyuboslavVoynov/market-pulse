@@ -6,7 +6,8 @@ export type MarketSummaryData = {
   volatilitySignal?: import("./conditions").Reading;
   regime?: ReturnType<typeof import("./regime").marketRegime>;
   checks?: import("./divergences").Check[];
-  instruments: Metric[];
+  spy?:ChartPoint[];
+  previousGap?:{date:string;value:number};
   credit: SummaryTrend;
   positioning: SummaryTrend;
   volatility: SummaryTrend;
