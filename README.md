@@ -1,39 +1,23 @@
 # MarketPulse
 
-MarketPulse is a private US market monitoring workspace. Trading Desk brings quotes, credit spreads, macro indicators, institutional positioning, and the inputs to the risk score into one view. The default slate theme uses Helvetica Neue with system fallbacks.
+A single-screen US market dashboard. It reads FRED, Alpaca IEX, CFTC reports, sentiment, news and the US economic calendar. No accounts, database, scheduled tasks or background workers.
 
 ## Run locally
 
-Use Node.js 22 or newer and npm.
+Use Node.js 24 and npm. Copy .env.example to .env.local and fill in the three provider credentials. Run npm ci and npm run dev, then open http://127.0.0.1:3000.
 
-```sh
-npm ci
-cp .env.example .env.local
-npm run dev
-```
+## Deploy
 
-Open [Trading Desk](http://127.0.0.1:3000). Development can run with no provider keys and shows available public data plus gaps for unconfigured feeds. Set `ENABLE_DEMO_MODE=true` in `.env.local` to use the labelled sample snapshot. Restart the server after changing configuration.
+See [Vercel setup](docs/deployment.md). The dashboard and both JSON endpoints have no built-in authentication. Protect the deployment for private use.
 
-Configure Supabase to sign in and save private watchlists, alert rules, or DTCC imports. Configure FRED for credit spreads, the economic calendar, and policy-rate history. Use Finnhub or Alpaca IEX for equity quotes, Finnhub for market status, and a supported historical provider for equity charts. New York Fed SOFR, Treasury cash balances, and CFTC positioning use public sources. Production requires Supabase authentication.
+## Verify
 
-## Data and deployment
+Run npm run lint, npm run typecheck, npm test and npm run build. To run browser tests after building, install Chromium with npx playwright install chromium and run npm run test:e2e. Browser tests use sample responses intercepted in Playwright.
 
-- [Provider configuration, permissions, and live checks](docs/providers.md)
-- [Architecture and database boundaries](docs/architecture.md)
-- [Risk, CDS, positioning, and backtesting methodology](docs/methodology.md)
-- [Local Supabase, GitHub Actions, and Vercel setup](docs/deployment.md)
-- [Current coverage and limitations](docs/limitations.md)
-- [Security review](docs/security-review.md)
+## Reading the dashboard
 
-## Verification
-
-```sh
-npm run lint
-npm run typecheck
-npm test
-npx playwright install chromium
-npm run test:e2e
-npm run build
-```
-
-The application is for market monitoring and research. Its indicators do not guarantee future performance.
+- The five-session regime compares stocks, equal-weight performance, credit spreads and volatility on matching dates. Daily divergences can differ.
+- The weekly liquidity estimate subtracts Treasury cash and overnight reverse repos from Federal Reserve assets. It is not a measure of stock purchases.
+- Futures positions can reflect hedging. Explanations of managers’ motives are possibilities. Signal colours are heuristics, not forecasts.
+- IEX covers one venue. Trade timestamps can be stale. Historical prices are unadjusted. FRED and CFTC figures follow their own publication schedules.
+- Forecasts, news and sentiment depend on third-party feeds. Missing figures are shown as unavailable. Calendar times use Europe/London.

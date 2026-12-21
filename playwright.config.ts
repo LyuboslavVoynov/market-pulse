@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const origin = "http://127.0.0.1:3017";
+const origin = "http://127.0.0.1:3027";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -17,20 +17,13 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "npm run dev -- --port 3017",
+    command: "npm run start -- --port 3027",
     url: origin,
     reuseExistingServer: false,
     timeout: 90_000,
     env: {
-      MARKETPULSE_E2E: "true",
-      ENABLE_DEMO_MODE: "true",
+
       NEXT_TELEMETRY_DISABLED: "1",
-      NEXT_PUBLIC_SUPABASE_URL: "",
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "",
-      SUPABASE_SECRET_KEY: "",
-      SUPABASE_SERVICE_ROLE_KEY: "",
-      CRON_SECRET: "",
     },
   },
 });

@@ -21,10 +21,6 @@ export function alpacaCredentials() {
   return key && secret ? { "APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret } : undefined;
 }
 
-export function hasAlpacaCredentials() {
-  return Boolean(alpacaCredentials());
-}
-
 function parseSnapshot(symbol: string, payload: unknown, now: number): Quote | undefined {
   const snapshot = snapshotSchema.safeParse(payload);
   if (!snapshot.success) return;
@@ -85,8 +81,4 @@ export async function getAlpacaQuotes(symbols: readonly string[]): Promise<Provi
       ...(error instanceof ProviderError && error.kind === "authorization" ? { authorizationDeniedSymbols: selected } : {}),
     };
   }
-}
-
-export function getAlpacaHealth() {
-  return transport.health(hasAlpacaCredentials(), credentialsMessage);
 }

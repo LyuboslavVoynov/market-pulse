@@ -1,10 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({page})=>{
+  await page.route("**/api/market/pulse",route=>route.fulfill({json:{stories:[],calendar:null,index:null}}));
+  const empty = {lines:[]};
+  await page.route("**/api/market/summary",route=>route.fulfill({json:{
+    instruments:[{symbol:"SPY",name:"S&P 500 ETF",value:546.82,change:1.2,freshness:"delayed"}],
+    macro:empty,credit:empty,positioning:empty,volatility:empty,breadth:empty,
+  }}));
+});
+
 test("keeps the snapshot on one laptop screen and reflows on phones", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 768 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "MarketPulse" })).toBeVisible();
-  await expect(page.getByText("Demo · sample data")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Sign out"})).toHaveCount(0);
   await expect(page.getByRole("row", { name: /SPY.*546.82/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Fear & Greed/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Market drivers/ })).toBeVisible();
@@ -16,26 +25,11 @@ test("keeps the snapshot on one laptop screen and reflows on phones", async ({ p
   }
 });
 
-test("redirects old dashboard links to the snapshot", async ({ page }) => {
-  await page.goto("/credit");
-  await expect(page).toHaveURL("http://127.0.0.1:3017/");
-});
-
-test("enforces access boundaries and keeps sign-out on the current origin", async ({ request }) => {
-  const watchlist = await request.post("/api/watchlists", { data: { name: "Test", symbols: ["SPY"] } });
-  expect(watchlist.status()).toBe(401);
-  expect(await watchlist.json()).toMatchObject({ error: { code: "unauthenticated" } });
-
-  const job = await request.post("/api/admin/ingest", { data: {} });
-  expect(job.status()).toBe(401);
-  expect(await job.json()).toMatchObject({ error: { code: "unauthorized_job" } });
-
-  const signOut = await request.post("/auth/sign-out", {
-    headers: { Origin: new URL(watchlist.url()).origin },
-    maxRedirects: 0,
-  });
-  expect(signOut.status()).toBe(303);
-  expect(signOut.headers()["location"]).toBe("/sign-in");
+test("retired private and write routes are unavailable",async({request})=>{
+  for(const path of ["/sign-in","/api/watchlists","/api/alerts","/api/admin/refresh","/api/market/quotes"]){
+    expect((await request.get(path)).status()).toBe(404);
+  }
+  expect((await request.post("/api/market/summary")).status()).toBe(405);
 });
 
 test("polls only while visible and catches up when stale", async ({ page }) => {

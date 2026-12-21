@@ -16,64 +16,26 @@ interface FredCatalogEntry {
 const seriesCatalog = [
   ["BAMLH0A0HYM2", "US high yield OAS", "credit", "DAILY", "bp"],
   ["BAMLC0A0CM", "US investment grade OAS", "credit", "DAILY", "bp"],
-  ["BAMLC0A4CBBB", "US BBB OAS", "credit", "DAILY", "bp"],
-  ["BAMLC0A1CAAA", "US AAA OAS", "credit", "DAILY", "bp"],
-  ["BAMLC0A2CAA", "US AA OAS", "credit", "DAILY", "bp"],
-  ["BAMLC0A3CA", "US A OAS", "credit", "DAILY", "bp"],
-  ["BAMLH0A1HYBB", "US BB OAS", "credit", "DAILY", "bp"],
-  ["BAMLH0A2HYB", "US B OAS", "credit", "DAILY", "bp"],
-  ["BAMLH0A3HYC", "US CCC and lower OAS", "credit", "DAILY", "bp"],
-  ["BAMLC0A0CMEY", "US investment grade effective yield", "credit", "DAILY", "%"],
-  ["BAMLH0A0HYM2EY", "US high yield effective yield", "credit", "DAILY", "%"],
-  ["DGS1MO", "US Treasury 1 month", "rates", "DAILY", "%"],
-  ["DGS3MO", "US Treasury 3 months", "rates", "DAILY", "%"],
-  ["DGS6MO", "US Treasury 6 months", "rates", "DAILY", "%"],
-  ["DGS1", "US Treasury 1 year", "rates", "DAILY", "%"],
   ["DGS2", "US Treasury 2 years", "rates", "DAILY", "%"],
   ["DGS5", "US Treasury 5 years", "rates", "DAILY", "%"],
   ["DGS10", "US Treasury 10 years", "rates", "DAILY", "%"],
-  ["DGS20", "US Treasury 20 years", "rates", "DAILY", "%"],
   ["DGS30", "US Treasury 30 years", "rates", "DAILY", "%"],
-  ["T10Y2Y", "10-year less 2-year Treasury yield", "rates", "DAILY", "bp"],
-  ["T10Y3M", "10-year less 3-month Treasury yield", "rates", "DAILY", "bp"],
-  ["DFII5", "US real 5-year Treasury yield", "rates", "DAILY", "%"],
-  ["DFII10", "US real 10-year Treasury yield", "rates", "DAILY", "%"],
   ["DFF", "Effective federal funds rate (daily)", "rates", "DAILY", "%"],
-  ["FEDFUNDS", "Effective federal funds rate (monthly)", "rates", "MONTHLY", "%"],
   ["SOFR", "Secured overnight financing rate", "rates", "DAILY", "%"],
-  ["IORB", "Interest on reserve balances", "rates", "DAILY", "%"],
-  ["T5YIE", "5-year breakeven inflation", "rates", "DAILY", "%"],
-  ["T10YIE", "10-year breakeven inflation", "rates", "DAILY", "%"],
   ["VIXCLS", "Cboe VIX close", "volatility", "DAILY", "index"],
   ["VXVCLS", "Cboe S&P 500 three-month volatility index", "volatility", "DAILY", "index"],
-  ["STLFSI4", "St. Louis Fed financial stress", "volatility", "WEEKLY", "index"],
-  ["NFCI", "Chicago Fed financial conditions", "liquidity", "WEEKLY", "index"],
-  ["ANFCI", "Adjusted Chicago Fed financial conditions", "liquidity", "WEEKLY", "index"],
-  ["KCFSI", "Kansas City Fed financial stress", "volatility", "MONTHLY", "index"],
   ["WALCL", "Federal Reserve total assets", "liquidity", "WEEKLY", "USD millions"],
   ["WTREGEN", "Treasury General Account (week average)", "liquidity", "WEEKLY", "USD millions"],
   ["RRPONTSYD", "Overnight reverse repo", "liquidity", "DAILY", "USD billions"],
-  ["WRESBAL", "Federal Reserve reserve balances", "liquidity", "WEEKLY", "USD millions"],
-  ["M2SL", "M2 money stock", "liquidity", "MONTHLY", "USD billions"],
   ["CPIAUCSL", "Consumer price index", "macro", "MONTHLY", "index"],
-  ["CPILFESL", "Core consumer price index", "macro", "MONTHLY", "index"],
-  ["PCEPI", "PCE price index", "macro", "MONTHLY", "index"],
   ["PCEPILFE", "Core PCE price index", "macro", "MONTHLY", "index"],
-  ["UNRATE", "Unemployment rate", "macro", "MONTHLY", "%"],
   ["PAYEMS", "Nonfarm payrolls", "macro", "MONTHLY", "thousands"],
   ["PPIFIS", "Final demand PPI", "macro", "MONTHLY", "index"],
   ["JTSJOL", "Job openings", "macro", "MONTHLY", "thousands"],
   ["A191RL1Q225SBEA", "Annualized real GDP growth", "macro", "QUARTERLY", "%"],
   ["DFEDTARU", "Fed target upper bound", "rates", "DAILY", "%"],
   ["ICSA", "Initial unemployment claims", "macro", "WEEKLY", "claims"],
-  ["CCSA", "Continued unemployment claims", "macro", "WEEKLY", "claims"],
-  ["INDPRO", "Industrial production", "macro", "MONTHLY", "index"],
-  ["GDPC1", "Real gross domestic product", "macro", "QUARTERLY", "USD billions"],
   ["RSAFS", "Advance retail sales", "macro", "MONTHLY", "USD millions"],
-  ["HOUST", "Housing starts", "macro", "MONTHLY", "thousands"],
-  ["UMCSENT", "University of Michigan consumer sentiment", "macro", "MONTHLY", "index"],
-  ["DCOILWTICO", "WTI crude oil spot price", "macro", "DAILY", "USD/barrel"],
-  ["DTWEXBGS", "Broad trade-weighted US dollar", "macro", "DAILY", "index"],
 ] as const satisfies readonly (readonly [string, string, FredGroup, FredFrequency, string])[];
 
 export const FRED_SERIES: Readonly<Record<string, FredCatalogEntry>> = Object.freeze(Object.fromEntries(
@@ -83,8 +45,6 @@ export const FRED_SERIES: Readonly<Record<string, FredCatalogEntry>> = Object.fr
   ]),
 ));
 
-export const FRED_NOTICE = "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.";
-export const FRED_TERMS_URL = "https://fred.stlouisfed.org/legal/";
 
 export function fredBasisPointScale(units: string | null | undefined): 1 | 100 | null {
   const normalized = units?.trim().toLowerCase().replace(/\s+/g, " ");
@@ -260,9 +220,7 @@ export async function getMacroSeries(code: string, query: MacroQuery = {}): Prom
   }
 }
 
-export function getFredHealth() {
-  return transport.health(Boolean(apiKey()), "FRED_API_KEY is missing.");
-}
+
 
 async function fetchCalendar(key: string, start: string, end: string, limit: number, scheduled: boolean) {
   const url = new URL("https://api.stlouisfed.org/fred/releases/dates");
