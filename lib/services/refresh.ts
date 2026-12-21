@@ -1,6 +1,6 @@
 import { subDays } from "date-fns";
 import { evaluateStoredAlerts, storeMacroSeries, storeProviderHealth, storeQuotes } from "@/lib/db/market";
-import { FRED_SERIES, fredBasisPointScale, getMacroSeries, getMarketQuotes, getProviderHealth } from "@/lib/providers/market";
+import { FRED_SERIES, fredBasisPointScale, getMacroSeries, getMarketQuotes, getProviderHealth, marketQuoteProvider } from "@/lib/providers/market";
 import { watchlist } from "@/lib/dashboard/navigation";
 
 export type RefreshMode = "quotes" | "fred" | "all";
@@ -10,7 +10,7 @@ export async function refreshProviders(mode: RefreshMode, backfill = false) {
   const result = { quoteWrites: 0, macroWrites: 0, alertsCreated: 0, sources: [] as { provider: string; state: string }[] };
   if (mode === "quotes" || mode === "all") {
     const quotes = await getMarketQuotes(watchlist);
-    result.sources.push({ provider: "Finnhub", state: quotes.state });
+    result.sources.push({ provider: marketQuoteProvider(), state: quotes.state });
     result.quoteWrites = await storeQuotes(quotes.data) ?? 0;
     if (process.env.QUOTE_STORAGE_AUTHORIZED === "true") {
       for (const quote of quotes.data) {

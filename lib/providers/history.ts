@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { alpacaCredentials } from "./alpaca";
 import { createTransport, failureMessage, ProviderError } from "./transport";
 import { isIsoDate, normaliseSymbol, type HistoricalPrice, type ProviderResult } from "./types";
 
@@ -43,10 +44,16 @@ const alphaSchema = z.object({
   })),
 });
 const fmpSchema = z.array(z.object({symbol: z.string(), date, ...barFields}));
+const alpacaPageSchema = z.object({
+  bars: z.record(z.string(), z.array(z.object({ t: z.iso.datetime({ offset: true }),
+    o: positivePrice, h: positivePrice, l: positivePrice, c: positivePrice, v: volume }))).nullish(),
+  next_page_token: z.string().nullish(),
+});
 
 const twelveTransport = createTransport({provider: "Twelve Data", minuteBudget: 6, dailyBudget: 750});
 const alphaTransport = createTransport({provider: "Alpha Vantage", minuteBudget: 5, dailyBudget: 23});
 const fmpTransport = createTransport({provider: "FMP", minuteBudget: 10, dailyBudget: 225});
+const alpacaTransport = createTransport({provider: "Alpaca IEX daily bars", minuteBudget: 60});
 
 function serviceError(payload: unknown): never {
   const providerError = z.object({
@@ -125,10 +132,38 @@ async function getFmpHistory(symbol: string, window: HistoryWindow, key: string)
   return fmpTransport.get(url, payload => fmpBars(payload, symbol));
 }
 
+async function getAlpacaHistory(symbol: string, window: HistoryWindow): Promise<Bar[]> {
+  const headers = alpacaCredentials();
+  if (!headers) throw new ProviderError("authorization", "Alpaca credentials are missing.");
+  const url = new URL("https://data.alpaca.markets/v2/stocks/bars");
+  url.search = new URLSearchParams({ symbols: symbol, timeframe: "1Day", feed: "iex", adjustment: "raw",
+    start: window.start ?? "2016-01-01", end: `${window.end}T23:59:59Z`, limit: String(window.limit), sort: "desc" }).toString();
+
+  const rows: Bar[] = [];
+  const seen = new Set<string>();
+  while (rows.length < window.limit) {
+    const page = await alpacaTransport.get(url, payload => {
+      const parsed = alpacaPageSchema.safeParse(payload);
+      if (!parsed.success) return serviceError(payload);
+      return parsed.data;
+    }, headers);
+    for (const bar of page.bars?.[symbol] ?? []) {
+      rows.push({ date: usDate.format(new Date(bar.t)), open: bar.o, high: bar.h, low: bar.l, close: bar.c, volume: bar.v ?? null });
+    }
+    const token = page.next_page_token;
+    if (!token) break;
+    if (seen.has(token)) throw new ProviderError("response", "Alpaca repeated a daily bars page.");
+    seen.add(token);
+    url.searchParams.set("page_token", token);
+  }
+  return rows;
+}
+
 const sources = [
   {name: "Twelve Data", key: "TWELVE_DATA_API_KEY", permission: "TWELVE_DATA_DISPLAY_AUTHORIZED", get: getTwelveHistory, transport: twelveTransport},
   {name: "FMP", key: "FMP_API_KEY", permission: "FMP_DISPLAY_AUTHORIZED", get: getFmpHistory, transport: fmpTransport},
   {name: "Alpha Vantage", key: "ALPHA_VANTAGE_API_KEY", get: getAlphaHistory, transport: alphaTransport},
+  {name: "Alpaca IEX daily bars", key: "ALPACA_API_KEY_ID", get: getAlpacaHistory, transport: alpacaTransport},
 ] as const;
 
 const usDate = new Intl.DateTimeFormat("sv-SE", {timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit"});
@@ -142,6 +177,7 @@ function historyWindow(query: HistoryQuery): HistoryWindow | null {
 }
 
 function getSourceKey(source: typeof sources[number]) {
+  if (source.key === "ALPACA_API_KEY_ID" && !alpacaCredentials()) return undefined;
   if ("permission" in source && process.env[source.permission] !== "true") return undefined;
   return process.env[source.key]?.trim();
 }
@@ -178,7 +214,8 @@ export async function getMarketHistory(rawSymbol: string, query: HistoryQuery = 
             state: "ok",
             message: source.name === "Alpha Vantage"
               ? "Unadjusted daily prices. Alpha Vantage compact offers the latest 100 available sessions."
-              : "Daily prices are not adjusted for dividends. Check provider split handling before comparing returns.",
+              : source.key === "ALPACA_API_KEY_ID" ? "Unadjusted daily bars from IEX trades."
+                : "Daily prices are not adjusted for dividends. Check provider split handling before comparing returns.",
             ...(Object.keys(failures).length ? {failures} : {}),
           };
         }
@@ -202,7 +239,8 @@ export async function getMarketHistory(rawSymbol: string, query: HistoryQuery = 
 
 export function getHistoryHealth() {
   return sources.map(source => {
-    const missingMessage = "permission" in source && process.env[source.key]?.trim()
+    const missingMessage = source.key === "ALPACA_API_KEY_ID" ? "Set both Alpaca keys for daily IEX bars."
+      : "permission" in source && process.env[source.key]?.trim()
       ? "Dashboard display authorization is not configured."
       : `${source.key} is missing.`;
     return source.transport.health(Boolean(getSourceKey(source)), missingMessage);
