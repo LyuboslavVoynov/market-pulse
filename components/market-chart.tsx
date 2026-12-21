@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { ColorType, createChart, LineSeries, type BusinessDay } from "lightweight-charts";
 import type { ChartLine } from "@/lib/dashboard/model";
 import { useDesk } from "./trading-shell";
 
 export function MarketChart({
-  title, measurement, lines, empty,
-}: { title: string; measurement: string; lines: ChartLine[]; empty: string }) {
+  title, measurement, lines, empty, footer,
+}: { title: string; measurement: string; lines: ChartLine[]; empty: string; footer?: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { theme } = useDesk();
@@ -67,6 +67,7 @@ export function MarketChart({
         </span>)}</div>
         <div ref={host} className="chart-host" role="img" aria-label={`${title}. ${measurement}. Use chart pointer controls to inspect observations.`} />
       </div> : <div className="empty-state"><strong>Chart unavailable</strong><p>{empty}</p></div>}
+      {footer}
     </section>
   );
 }

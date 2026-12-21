@@ -299,6 +299,14 @@ export interface DtccLifecycle {
   events: DtccEvent[];
 }
 
+export function comparableFiveYearUsdCds(rows: readonly DtccEvent[]) {
+  return resolveDtccLifecycles(rows).filter(({ state, latest }) =>
+    state === "active" && latest.referenceEntity && isComparableFiveYearCds(latest, {
+      currency: "USD", seniority: "SNRFOR", restructuring: "XR14",
+    }),
+  ).map(({ latest }) => latest);
+}
+
 export function resolveDtccLifecycles(
   rows: readonly DtccEvent[],
 ): DtccLifecycle[] {

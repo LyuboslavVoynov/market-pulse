@@ -222,6 +222,24 @@ td.numeric { font: 11px var(--numbers); }
 .chart-host { width: 100%; height: 244px; }
 .chart.fs .chart-host { flex: 1; min-height: 100px; }
 .chart.fs .chart-body { overflow: hidden; }
+
+.summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr)); gap: 14px; }
+.summary-grid > .panel { display: flex; flex-direction: column; }
+.summary-grid .panel-head { align-items: flex-start; padding-block: 10px; }
+.summary-grid .chart-tools { min-width: 0; }
+.summary-grid .panel-meta { white-space: normal; text-align: right; }
+.summary-grid .chart-legend { flex-wrap: wrap; }
+.summary-grid .chart:not(.fs) .chart-host { height: 210px; }
+.summary-tile-footer { margin-top: auto; padding: 10px 13px; border-top: 1px solid var(--stroke); color: var(--muted); font-size: 11px; line-height: 1.45; }
+.summary-tile-footer p { margin: 0; }
+.summary-tile-footer .summary-tile-note { margin-top: 4px; }
+.summary-tile-footer > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 12px; margin-top: 7px; }
+.summary-detail { display: inline-flex; align-items: center; gap: 3px; color: var(--blue); }
+.summary-cds { display: grid; gap: 12px; padding: 12px 14px; margin: 0; list-style: none; }
+.summary-cds li { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: baseline; font-size: 12px; }
+.summary-cds li time { grid-column: 1 / -1; font-size: 10px; color: var(--muted); }
+.summary-cds-track { grid-column: 1 / -1; height: 5px; position: relative; background: var(--stroke); border-radius: 4px; }
+.summary-cds-track span { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--blue); }
 .chart-swatch { display: inline-block; width: 12px; height: 2px; background: var(--line-color, var(--blue)); }
 .risk-details { color: var(--muted); font-size: 11px; margin-top: 10px; }
 .notice { display: flex; align-items: start; gap: 8px; margin-bottom: 14px; padding: 9px 12px; border: 1px solid var(--stroke); border-radius: 6px; background: var(--panel); color: var(--soft); }

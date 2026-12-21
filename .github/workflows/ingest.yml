@@ -9,9 +9,6 @@ on:
           - quotes
           - fred
         default: quotes
-  schedule:
-    - cron: "37 15 * * 1-5"
-    - cron: "42 21 * * 1-5"
 
 permissions:
   contents: read
@@ -22,7 +19,6 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.event_name == 'workflow_dispatch' || vars.MARKETPULSE_ENABLE_SCHEDULED_INGEST == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,7 +32,6 @@ jobs:
         shell: bash
         env:
           INPUT_KIND: ${{ inputs.kind }}
-          SCHEDULE: ${{ github.event.schedule }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -46,7 +41,4 @@ jobs:
           QUOTE_STORAGE_AUTHORIZED: ${{ vars.QUOTE_STORAGE_AUTHORIZED }}
         run: |
           kind="${INPUT_KIND:-quotes}"
-          if [[ "$SCHEDULE" == "42 21 * * 1-5" ]]; then
-            kind=fred
-          fi
           npm run ingest -- "$kind"
