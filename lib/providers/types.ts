@@ -32,17 +32,6 @@ export interface Observation {
   vintageDate?: string;
 }
 
-export interface MarketStatus {
-  exchange: string;
-  isOpen: boolean;
-  session: "pre-market" | "regular" | "post-market" | null;
-  timezone: string;
-  holiday: string | null;
-  observedAt: string;
-  retrievedAt: string;
-  provider: string;
-}
-
 export interface HistoricalPrice {
   symbol: string;
   date: string;

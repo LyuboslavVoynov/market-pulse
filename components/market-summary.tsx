@@ -61,16 +61,15 @@ function Series({ title, source, rows }: { title: string; source: string; rows: 
   </section>;
 }
 
-type Session = { authenticated: boolean; demo: boolean };
 
-export function MarketSummary(props: Session) {
+export function MarketSummary() {
   const [client] = useState(() => new QueryClient({defaultOptions: {queries: {
     retry: false,
     staleTime: 300_000,
     refetchInterval: 300_000,
     refetchIntervalInBackground: false,
   }}}));
-  return <QueryClientProvider client={client}><Snapshot {...props} /></QueryClientProvider>;
+  return <QueryClientProvider client={client}><Snapshot /></QueryClientProvider>;
 }
 
 function subscribeVisibility(update: () => void) {
@@ -84,7 +83,7 @@ async function requestJson<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 
-function Snapshot({ authenticated, demo }: Session) {
+function Snapshot() {
   const enabled = useSyncExternalStore(subscribeVisibility, () => document.visibilityState === "visible", () => false);
   const pulse = useQuery({
     enabled,
@@ -97,7 +96,7 @@ function Snapshot({ authenticated, demo }: Session) {
   const query = useQuery({
     queryKey: ["market-summary", 31],
     enabled,
-    queryFn: ({ signal }) => requestJson<MarketSummaryData>("/api/market/summary?days=31", signal),
+    queryFn: ({ signal }) => requestJson<MarketSummaryData>("/api/market/summary", signal),
   });
   const data = query.data;
   const regime = query.isError ? null : data?.regime;
@@ -135,8 +134,6 @@ function Snapshot({ authenticated, demo }: Session) {
           <p>Rising SPY, stronger equal weight, narrower spreads and lower VIX favour Risk On. Missing inputs are excluded. This describes recent conditions, not a forecast.</p>
         </div>
       </details> : data && <span>Regime unavailable · need 3 recent matched inputs</span>}
-      {demo && <span>Demo · sample data</span>}
-      {authenticated && <form action="/auth/sign-out" method="post"><button>Sign out</button></form>}
       <span>{query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "Loading…"}</span>
       <button type="button" onClick={() => { query.refetch(); pulse.refetch(); }} disabled={query.isFetching || pulse.isFetching}>{query.isFetching || pulse.isFetching ? "Updating…" : "Refresh"}</button>
     </header>
@@ -181,7 +178,7 @@ function Snapshot({ authenticated, demo }: Session) {
         {!stories.length && <p>{pulse.isPending ? "Loading…" : "No current market stories available."}</p>}
       </section>
     </div>
-    {!demo && <ReleaseCalendar calendar={calendar} active={enabled} pending={pulse.isPending} />}
+    <ReleaseCalendar calendar={calendar} active={enabled} pending={pulse.isPending} />
     {data && <>
       {data.checks && !query.isError && <details className={styles.checks}>
         <summary>
