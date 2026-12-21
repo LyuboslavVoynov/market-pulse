@@ -42,18 +42,22 @@ export function reported(code:string, data:{date:string;value:number}[], updated
   return ((value/prior.value-1)*100).toFixed(1)+"%";
 }
 
+const published = new Map<string,{date:string;actual:string}>();
+
 export async function figures(event:{title:string;date:string}, today:string, rows:Entry[]) {
   const [code,match,label] = measures[event.title as keyof typeof measures];
   const row = rows.find(r => r.country === "USD" && eastern.format(Date.parse(r.date)) === event.date &&
     (code === "A191RL1Q225SBEA" ? /^(Advance|Prelim|Final) GDP q\/q$/.test(r.title) : r.title === match));
   const valid = (v?:string) => v && /^[+-]?\d+(?:\.\d+)?[%KM]$/.test(v) ? v : null;
   const forecast = valid(row?.forecast), previous = valid(row?.previous);
-  let actual = null;
+  const cached = published.get(code);
+  let actual = cached?.date === event.date ? cached.actual : null;
   const rate = code === "DFEDTARU";
   const asOf = rate ? new Date(Date.parse(event.date)+86400000).toISOString().slice(0,10) : event.date;
-  if (today >= asOf && (!row || Date.parse(row.date) <= Date.now())) {
+  if (!actual && today >= asOf && (!row || Date.parse(row.date) <= Date.now())) {
     const result = await getMacroSeries(code,{asOf,limit:2});
     actual = reported(code,result.data,result.series?.lastUpdated ?? "",event.date);
+    if (actual) published.set(code,{date:event.date,actual});
   }
   const title = code === "A191RL1Q225SBEA" && row ? row.title+" ann." : label;
   const releaseAt = row && /(?:Z|[+-]\d{2}:\d{2})$/i.test(row.date) ? Date.parse(row.date) : null;

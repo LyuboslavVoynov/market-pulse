@@ -1,4 +1,3 @@
-import { weeklyCalendar } from "./calendar";
 import { isIsoDate } from "../providers/types";
 
 const eastern = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" });
@@ -9,7 +8,7 @@ const feeds = [
 ] as const;
 
 async function read(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(5000), next: { revalidate: 300 } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000), cache: "no-store" });
   if (!response.ok) throw new Error("Feed unavailable");
   return response;
 }
@@ -66,11 +65,11 @@ async function headlines([source, url, host]: typeof feeds[number], today: strin
 
 export async function getPulse() {
   const today = eastern.format(Date.now());
-  const [calendar, index, ...groups] = await Promise.all([
-    weeklyCalendar(today).catch(() => null), sentiment(today).catch(() => null), ...feeds.map(feed => headlines(feed, today).catch(() => [])),
+  const [index, ...groups] = await Promise.all([
+    sentiment(today).catch(() => null), ...feeds.map(feed => headlines(feed, today).catch(() => [])),
   ] as const);
   const ranked = groups.flat().sort((a, b) => b.priority - a.priority || b.stamp - a.stamp);
   const unique = ranked.filter((story, i) => ranked.findIndex(other => other.title === story.title || other.link === story.link) === i);
   const distinct = unique.filter((story, i) => unique.findIndex(other => other.topic === story.topic) === i);
-  return { calendar, index, today, stories: [...distinct, ...unique.filter(item => !distinct.includes(item))].slice(0, 3) };
+  return { index, today, stories: [...distinct, ...unique.filter(item => !distinct.includes(item))].slice(0, 3) };
 }

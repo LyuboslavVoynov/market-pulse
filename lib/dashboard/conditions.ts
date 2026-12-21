@@ -6,6 +6,8 @@ export type Reading = {
   date?: string;
   start?: string;
   comparison?: string;
+  prior?:number;
+  latest?:number;
   value: string;
   meaning: string;
 };
@@ -23,7 +25,7 @@ export function liquidityReading(series:SeriesMap,today:string): Reading {
   const tone = change >= 0.005 ? "Bullish" : change <= -0.005 ? "Bearish" : "Neutral";
   const billions = (n:number) => "$"+n.toLocaleString("en-US",{minimumFractionDigits:1,maximumFractionDigits:1})+"bn";
   const comparison = billions(prior.value)+" → "+billions(last.value);
-  return {tone,date:last.date,start:prior.date,comparison,value:(delta >= 0 ? "+" : "−")+"$"+Math.abs(delta).toFixed(1)+"bn ("+(change > 0 ? "+" : "")+(change*100).toFixed(2)+"%)",
+  return {tone,prior:prior.value,latest:last.value,date:last.date,start:prior.date,comparison,value:(delta >= 0 ? "+" : "−")+"$"+Math.abs(delta).toFixed(1)+"bn ("+(change > 0 ? "+" : "")+(change*100).toFixed(2)+"%)",
     meaning:tone === "Bullish" ? "More cash may support riskier assets" :
       tone === "Bearish" ? "Less cash may weigh on riskier assets" : "Cash availability little changed"};
 }

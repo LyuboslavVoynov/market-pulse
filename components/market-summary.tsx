@@ -1,9 +1,12 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { investorBrief, smartMoney } from "@/lib/dashboard/brief";
+import { benchmarks, leadership } from "@/lib/dashboard/benchmarks";
 import { nextRelease, releaseTime } from "@/lib/dashboard/release-time";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { weeklyCalendar } from "@/lib/dashboard/calendar";
+import type { getPrices } from "@/lib/dashboard/prices";
+import { calendarDelay, seriesStatus, tradeStatus } from "@/lib/dashboard/freshness";
 import type { getPulse } from "@/lib/dashboard/pulse";
 import type { ChartLine, MarketSummaryData, Metric } from "@/lib/dashboard/model";
 import { sectorSymbols } from "@/lib/dashboard/navigation";
@@ -27,24 +30,28 @@ function Change({ value, unit }: { value: number | null; unit: string }) {
   </span>;
 }
 
-function Quotes({ title, rows }: { title: string; rows: Metric[] }) {
-  return <section><h2>{title}<small>ETF · USD</small></h2>
+function Fresh({label}:{label:string}) {
+  return <span className={styles.fresh} data-status={label}>{label}</span>;
+}
+
+function Quotes({ title, rows, now, failed }: { title: string; rows: Metric[]; now:number; failed:boolean }) {
+  return <section><h2>{title}<small>IEX · USD · 15s</small></h2>
     <table><thead><tr><th>Instrument</th><th>Last</th><th>vs close</th><th>ET</th></tr></thead>
       <tbody>{rows.map(row => {
         const stamp = row.asOf && new Date(row.asOf);
-        const stale = row.freshness.toLowerCase() === "stale";
+        const status = failed ? "Stale" : tradeStatus(row.asOf,now);
         return <tr key={row.symbol}>
           <td><b>{row.symbol}</b> {names[row.symbol] ?? row.name}</td>
           <td>{row.value === null ? "—" : number.format(row.value)}</td>
           <td><Change value={row.change} unit="%" /></td>
-          <td title={[row.provider, row.asOf, row.freshness].join(" · ")}>{stamp ? stale ? date.format(stamp) + "*" : time.format(stamp) : "—"}</td>
+          <td title={[row.provider, row.asOf, row.freshness].join(" · ")}>{stamp ? status === "Stale" ? date.format(stamp) : time.format(stamp) : "—"} <Fresh label={status} /></td>
         </tr>;
       })}</tbody>
     </table>
   </section>;
 }
 
-function Series({ title, source, rows }: { title: string; source: string; rows: {line: ChartLine; unit: string}[] }) {
+function Series({ title, source, rows, now }: { now:number; title: string; source: string; rows: {line: ChartLine; unit: string}[] }) {
   return <section><h2>{title}<small>{source}</small></h2>
     <table><thead><tr><th>Indicator</th><th>Latest</th><th>Δ prior</th><th>As of</th></tr></thead>
       <tbody>{rows.map(({line, unit}) => {
@@ -54,7 +61,7 @@ function Series({ title, source, rows }: { title: string; source: string; rows: 
         return <tr key={line.name}><td>{line.name}</td>
           <td>{last ? number.format(last.value) + unit : "—"}</td>
           <td><Change value={change} unit={unit === "%" ? " bp" : unit === "% OI" ? " pp" : unit} /></td>
-          <td>{last ? date.format(new Date(last.date + "T12:00:00Z")) : "—"}</td>
+          <td>{last ? date.format(new Date(last.date + "T12:00:00Z")) : "—"} <Fresh label={seriesStatus(last?.date,now,source === "CFTC")} /></td>
         </tr>;
       })}</tbody>
     </table>
@@ -85,13 +92,23 @@ async function requestJson<T>(path: string, signal: AbortSignal): Promise<T> {
 
 function Snapshot() {
   const enabled = useSyncExternalStore(subscribeVisibility, () => document.visibilityState === "visible", () => false);
+  const prices = useQuery({
+    enabled, queryKey:["prices"], staleTime:15_000, refetchInterval:15_000,
+    queryFn:({signal}) => requestJson<Awaited<ReturnType<typeof getPrices>>>("/api/market/prices",signal),
+  });
+  const releases = useQuery({
+    enabled, queryKey:["calendar"], staleTime:0,
+    queryFn:({signal}) => requestJson<Awaited<ReturnType<typeof weeklyCalendar>>>("/api/market/calendar",signal),
+    refetchInterval:q => calendarDelay(q.state.data?.events ?? [],q.state.dataUpdatedAt),
+  });
   const pulse = useQuery({
+    staleTime:120_000, refetchInterval:120_000,
     enabled,
     queryKey: ["pulse"],
     queryFn: ({ signal }) => requestJson<Awaited<ReturnType<typeof getPulse>>>("/api/market/pulse", signal),
   });
   const index = pulse.data?.index;
-  const calendar = pulse.data?.calendar;
+  const calendar = releases.data;
   const stories = pulse.data?.stories ?? [];
   const query = useQuery({
     queryKey: ["market-summary", 31],
@@ -99,22 +116,41 @@ function Snapshot() {
     queryFn: ({ signal }) => requestJson<MarketSummaryData>("/api/market/summary", signal),
   });
   const data = query.data;
+  const feeds = [prices,query,pulse,releases];
+  const busy = feeds.some(feed => feed.isFetching);
+  const [clock,setClock] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const tick = () => setClock(Date.now());
+    const initial = window.setTimeout(tick,0);
+    const timer = window.setInterval(tick,15_000);
+    return () => { window.clearInterval(timer); window.clearTimeout(initial); };
+  },[enabled]);
+  const now = Math.max(clock,...feeds.flatMap(feed=>[feed.dataUpdatedAt,feed.errorUpdatedAt]));
+  const instruments = prices.data?.instruments;
+  const failed = prices.isError || prices.isPaused;
+  const updated = prices.data?.checkedAt;
   const regime = query.isError ? null : data?.regime;
-  const brief = investorBrief(regime);
-  const managers = data && smartMoney(data.positioning);
-  const shortDate = (day:string) => date.format(Date.parse(day+"T12:00Z"));
   const drivers = regime?.factors.filter(f => f.vote !== 0).sort((a,b) => (b.vote-a.vote)*regime.score);
   const explanation = regime && drivers?.length
     ? (regime.label === "Neutral" && drivers.length > 1
       ? [drivers.find(f => f.vote > 0), drivers.find(f => f.vote < 0)].filter(Boolean)
       : drivers.slice(0,2)).map(f => f?.reason).join(" · ")
     : "Little change";
-  const quotes = new Map(data?.instruments.map(row => [row.symbol, row]));
+  const quotes = new Map(instruments?.map(row => [row.symbol, row]));
   const select = (symbols: readonly string[]) => symbols.flatMap(symbol => quotes.get(symbol) ?? []);
   const sectors = select(sectorSymbols).sort((a,b) => (b.change ?? -Infinity) - (a.change ?? -Infinity));
-  const advancing = sectors.filter(row => row.change !== null && row.change > 0).length;
-  const covered = sectors.filter(row => row.change !== null).length;
-  const providers = [...new Set(data?.instruments.map(row => row.provider).filter(Boolean))];
+  const timely = (row:Metric) => !failed && row.change !== null && ["Live","Delayed"].includes(tradeStatus(row.asOf,now));
+  const current = sectors.filter(timely);
+  const advancing = current.filter(row => row.change! > 0).length;
+  const covered = current.length;
+  const leaders = [["SPY","S&P 500"],["RSP","Equal weight"],["IWM","Small caps"],["QQQ","Nasdaq 100"]].map(([symbol,name])=>{
+    const row = quotes.get(symbol);
+    return {name,value:row && timely(row) ? row.change : null};
+  });
+  const scale=Math.max(0.01,...leaders.map(row=>Math.abs(row.value ?? 0)));
+  const lead=leadership(leaders[0].value,leaders[1].value);
+  const providers = [...new Set(instruments?.map(row => row.provider).filter(Boolean))];
   return <main id="main" className={styles.board}>
     <header><h1>MarketPulse</h1>
       {regime ? <details className={styles.regime}>
@@ -134,80 +170,75 @@ function Snapshot() {
           <p>Rising SPY, stronger equal weight, narrower spreads and lower VIX favour Risk On. Missing inputs are excluded. This describes recent conditions, not a forecast.</p>
         </div>
       </details> : data && <span>Regime unavailable · need 3 recent matched inputs</span>}
-      <span>{query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "Loading…"}</span>
-      <button type="button" onClick={() => { query.refetch(); pulse.refetch(); }} disabled={query.isFetching || pulse.isFetching}>{query.isFetching || pulse.isFetching ? "Updating…" : "Refresh"}</button>
+      <span>{prices.isPaused ? "Offline" : updated ? "IEX checked "+new Date(updated).toISOString().slice(11,19)+" UTC" : prices.isPending ? "Loading…" : "IEX unavailable"}</span>
+      <button type="button" onClick={() => feeds.forEach(feed=>void feed.refetch())} disabled={busy}>{busy ? "Updating…" : "Refresh"}</button>
     </header>
-    {query.isError && <p role="alert">{query.error.message}</p>}
-    {managers && !query.isError && <section className={styles.brief} aria-label="Investor summary">
-      <div data-tone={brief.tone} title="Extra yield on high-yield US corporate bonds over Treasuries. A five-session change of at least 5 basis points (0.05 percentage points) sets the signal.">
-        <b>Credit <i>{brief.tone}</i>{regime && <small>{shortDate(regime.start)} → {shortDate(regime.date)}</small>}</b>
-        <strong>{brief.market}</strong>
-        <span>{brief.meaning}</span>
-        {regime?.spread != null && <span>{brief.tone === "Bullish" ? "Risk premium falling" : brief.tone === "Bearish" ? "Risk premium rising" : "Risk premium steady"} · 5 sessions</span>}
-      </div>
-      <div data-tone={managers.tone} title={managers.start && "Asset managers’ net S&P futures position as a share of open contracts, "+managers.start+" to "+managers.date+". CFTC reports positions, not motives."}>
-        <b>Smart money <i>{managers.tone}</i><small>{managers.start && shortDate(managers.start)+" → "+shortDate(managers.date)}</small></b>
-        <strong>{managers.headline} {managers.move}</strong>
-        <span>Managers’ net share of S&P futures</span>
-        <span>{managers.detail}</span>
-      </div>
-      {data?.liquidity && <div data-tone={data.liquidity.tone} title="Weekly proxy for available cash, not stock inflows. Fed assets minus Treasury cash and overnight reverse repos. Changes of at least 0.5% set the colour.">
-        <b>Liquidity <i>{data.liquidity.tone}</i><small>{data.liquidity.start && data.liquidity.date && shortDate(data.liquidity.start)+" → "+shortDate(data.liquidity.date)}</small></b>
-        <strong>{data.liquidity.value}</strong>
-        {data.liquidity.comparison && <span>{data.liquidity.comparison}</span>}<span>{data.liquidity.meaning}</span>
-      </div>}
-      {data?.volatilitySignal && <div data-tone={data.volatilitySignal.tone} title="VIX compared with three-month VIX. Within 5% is neutral. This compares expected swings, not price direction.">
-        <b>Volatility <i>{data.volatilitySignal.tone}</i><small>{data.volatilitySignal.date && shortDate(data.volatilitySignal.date)}</small></b>
-        <strong>{data.volatilitySignal.value}</strong>
-        {data.volatilitySignal.comparison && <span>{data.volatilitySignal.comparison}</span>}<span>{data.volatilitySignal.meaning}</span>
-      </div>}
-      <div className={styles.watch}><b>Watch for</b><strong>{brief.watch}</strong><span>{brief.why}</span></div>
-    </section>}
-    <div className={styles.lead}>
-      <section><h2>Fear &amp; Greed <small>US equities</small></h2>
+    {feeds.some(feed=>feed.isError) && <p role="alert">Update failed · {["Prices","Daily data","News","Calendar"].filter((_,i)=>feeds[i].isError).join(", ")} may be stale</p>}
+    <div className={styles.overview}>
+      <section className={styles.bench} aria-label="Market benchmarks">
+        <h2>Market benchmarks <small title="Long contracts minus short contracts, divided by all open contracts. Futures can also hedge other investments.">S&amp;P futures · positive bets on gains, negative on declines</small></h2>
+        <table>
+          <thead><tr><th>Indicator</th><th>Prior</th><th>Latest</th><th>Change</th><th>Period</th><th>What it means</th></tr></thead>
+          <tbody>
+          {data && !query.isError && benchmarks(data).map(row=><tr key={row.name}>
+            <td title={row.name==="High yield" || row.name==="Investment grade" ? "Extra yield on corporate bonds over US Treasuries. 100 bp = 1 percentage point." : undefined}>{row.name}</td><td>{row.from ?? "—"}</td><td>{row.to ?? "—"}</td>
+            <td className={row.direction ? row.direction>0?styles.up:styles.down : undefined}>{row.change ?? "—"}</td>
+            <td>{row.period ?? "—"}</td><td>{row.note}</td></tr>)}
+          {!data && <tr><td colSpan={6}>Loading benchmarks…</td></tr>}
+          <tr><td title="Five-year North American credit default swap indices, investment grade and high yield. No live feed connected.">CDX IG / HY · 5Y</td><td>—</td><td>—</td><td>—</td><td>No feed</td><td><a href="https://www.ice.com/cds-settlement-prices/icc/index-instruments" target="_blank" rel="noreferrer">ICE settlements ↗</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <div className={styles.lead}>
+      <section><h2>Fear &amp; Greed <small>{index ? <Fresh label={seriesStatus(index.date,now)} /> : "US equities"}</small></h2>
         {index ? <a className={styles.gauge} href="https://feargreedflow.com/data" target="_blank" rel="noreferrer">
           <div><strong>{index.score}</strong> / 100 · {index.score < 25 ? "Extreme fear" : index.score < 45 ? "Fear" : index.score <= 55 ? "Neutral" : index.score <= 75 ? "Greed" : "Extreme greed"}</div>
           <div className={styles.scale}><i style={{left: index.score + "%"}} /></div>
           <small>Feargreedflow · {index.date} ↗</small>
         </a> : <p>{pulse.isPending ? "Loading…" : "Index unavailable"}</p>}
       </section>
-      <section><h2>Market drivers <small title="Ranked by US market relevance and recency, with priority for distinct topics">Top stories · {pulse.data?.today} ET</small></h2>
+      <section><h2>Market drivers <small title="Ranked by US market relevance and recency, with priority for distinct topics">ET · checks every 2 min</small></h2>
         {stories.map(story => <a className={styles.story} key={story.link} href={story.link} target="_blank" rel="noreferrer">
           <small>{time.format(story.stamp)}</small><b>{story.topic}</b><span title={story.title}>{story.title}</span><small>{story.source} ↗</small>
         </a>)}
         {!stories.length && <p>{pulse.isPending ? "Loading…" : "No current market stories available."}</p>}
       </section>
     </div>
-    <ReleaseCalendar calendar={calendar} active={enabled} pending={pulse.isPending} />
+    </div>
+    <ReleaseCalendar calendar={calendar} active={enabled} pending={releases.isPending} />
+    <section className={styles.leadership} aria-label="Leadership gap">
+      <div className={styles.bars}>
+        {leaders.map(({name,value})=>{
+          const width=50*Math.abs(value ?? 0)/scale;
+          return <div key={name}><b>{name}</b><Change value={value} unit="%"/>
+            <span className={styles.axis}><i className={(value ?? 0)<0?styles.down:styles.up}
+              style={{left:((value ?? 0)<0?50-width:50)+"%",width:width+"%"}} /></span>
+          </div>;
+        })}
+      </div>
+      <div className={styles.gap}>
+        <div><b>Leadership gap</b> <strong>{lead.gap===null?"—":(lead.gap>0?"+":"")+lead.gap.toFixed(2)+" pp"}</strong> <small>S&amp;P minus equal weight · since close</small></div>
+        <span>{lead.note}</span>
+        {data?.previousGap && <small>Previous gap · {date.format(new Date(data.previousGap.date+"T12:00Z"))} · {data.previousGap.value>0?"+":""}{data.previousGap.value.toFixed(2)} pp</small>}
+      </div>
+    </section>
     {data && <>
-      {data.checks && !query.isError && <details className={styles.checks}>
-        <summary>
-          <b>Divergences ▾</b>
-          {data.checks.map(c => <span key={c.name}>
-            <small>{c.name} {c.date?.slice(5)}</small>
-            <strong className={c.tone === "neutral" ? undefined : styles[c.tone]}>{c.label}</strong>
-          </span>)}
-        </summary>
-        <div>Daily closes · ETF changes use unadjusted prices. Each comparison uses matching dates.</div>
-        {data.checks.map(c => <div key={c.name}><b>{c.name}</b> · {c.detail}</div>)}
-        <div>Credit compares SPY with high-yield spreads. Breadth flags SPY up and RSP down. Small caps flags IWM and RSP beating SPY. Defensive rotation requires falling 10-year yields and XLP, XLU and XLV beating SPY on average.</div>
-      </details>}
       <div className={styles.grid}>
         <div>
-          <Quotes title="Equity benchmarks" rows={select(equity)} />
-          <Quotes title="Bonds, commodities & FX" rows={select(assets)} />
+          <Quotes now={now} failed={failed} title="Equity benchmarks" rows={select(equity)} />
+          <Quotes now={now} failed={failed} title="Bonds, commodities & FX" rows={select(assets)} />
         </div>
         <div>
-          <Series title="Rates & funding" source="FRED" rows={data.macro.lines.map(line => ({line, unit:"%"}))} />
-          <Series title="Credit & volatility" source="FRED" rows={[
+          <Series now={now} title="Rates & funding" source="FRED" rows={data.macro.lines.map(line => ({line, unit:"%"}))} />
+          <Series now={now} title="Credit & volatility" source="FRED" rows={[
             ...data.credit.lines.map(line => ({line, unit:" bp"})),
             ...data.volatility.lines.map(line => ({line, unit:""})),
           ]} />
-          <Series title="S&P futures positioning" source="CFTC · weekly" rows={data.positioning.lines.map(line => ({line, unit:"% OI"}))} />
+          <Series now={now} title="S&P futures positioning" source="CFTC" rows={data.positioning.lines.map(line => ({line, unit:"% OI"}))} />
         </div>
         <div>
-          <Quotes title="US sectors" rows={sectors} />
-          <section><h2>Market breadth<small>ETF proxies</small></h2>
+          <Quotes now={now} failed={failed} title="US sectors" rows={sectors} />
+          <section><h2>Market breadth<small>Sectors · 15s</small></h2>
             <div className={styles.breadth}>{covered ? `${advancing} of ${covered} sectors higher` : "Sector moves unavailable"}
               {covered > 0 && <div className={styles.track}><div style={{width: `${100 * advancing / covered}%`}} /></div>}
               {data.breadth.lines.map(line => {
@@ -218,7 +249,7 @@ function Snapshot() {
           </section>
         </div>
       </div>
-      <footer>{providers.join(" / ")} · * Stale trade · Δ prior = change from previous observation · bp = basis points · pp = percentage points · OI = open interest</footer>
+      <footer>{providers.join(" / ")} · Trades: Live ≤1 min · Delayed ≤20 min · Stale &gt;20 min · bp = basis points · pp = percentage points · OI = open interest</footer>
       <footer>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</footer>
     </>}
   </main>;
@@ -226,13 +257,14 @@ function Snapshot() {
 
 
 function ReleaseCalendar({calendar,active,pending}: {
-  calendar: Awaited<ReturnType<typeof getPulse>>["calendar"] | undefined;
+  calendar: Awaited<ReturnType<typeof weeklyCalendar>> | undefined;
   active: boolean;
   pending: boolean;
 }) {
   const [now,setNow] = useState(Date.now);
   const next = nextRelease(calendar?.events ?? [],now);
-  const ticking = active && !!next;
+  const awaiting = calendar?.events.some(e => e.releaseAt && !e.actual && now >= e.releaseAt && now-e.releaseAt < 3_600_000);
+  const ticking = active && (!!next || !!awaiting);
   useEffect(() => {
     if (!ticking) return;
     const tick = () => setNow(Date.now());
@@ -247,8 +279,8 @@ function ReleaseCalendar({calendar,active,pending}: {
   return <section className={styles.calendar} aria-label="US economic calendar">
       <h2>US calendar · UK time <small>{calendar ? calendarDate(calendar.start)+" – "+calendarDate(calendar.end) : "This week"}</small>
         {calendar?.events.length ? <output role="timer" aria-live="off">
-          {next ? (next.count > 1 ? "Next "+next.count+" in " : "Next in ")+next.countdown :
-            calendar.events.some(e => !e.releaseAt && !e.actual) ? "Time unavailable" : "Week complete"}
+          {awaiting ? "Awaiting actual · 30s" : next ? (next.count > 1 ? "Next "+next.count+" in " : "Next in ")+next.countdown :
+            calendar.events.some(e => !e.releaseAt && !e.actual) ? "Time unavailable" : calendar.events.some(e => !e.actual) ? "Awaiting actual" : "Week complete"}
         </output> : null}
       </h2>
       {calendar?.events.map(event => <a data-next={!!next && event.releaseAt === next.at} key={event.date+event.title} href={event.url} target="_blank" rel="noreferrer">
@@ -259,7 +291,7 @@ function ReleaseCalendar({calendar,active,pending}: {
         <div className={styles.figures} title="Actual from FRED · Forecast and previous from Forex Factory · — pending or unavailable">
           Actual <b data-impact={event.impact?.direction} title={event.impact?.reason}>
             {event.impact?.direction === "bullish" ? "▲ " : event.impact?.direction === "bearish" ? "▼ " : ""}
-            {event.actual ?? "—"}
+            {event.actual ?? (event.releaseAt && now >= event.releaseAt ? "Pending" : "—")}
             {event.impact && <span className={styles.srOnly}>{event.impact.reason}</span>}
           </b> Forecast <b>{event.forecast ?? "—"}</b> Previous <b>{event.previous ?? "—"}</b>
         </div>
