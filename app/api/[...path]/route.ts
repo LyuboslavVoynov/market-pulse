@@ -6,9 +6,11 @@ import { listAlerts, listAlertRules, listWatchlists, saveWatchlist, saveAlertRul
 import { demoEnabled, getDashboard, marketMacroSeries, marketQuotes } from "@/lib/dashboard/server";
 import { demoDashboard } from "@/lib/dashboard/demo";
 import { navigation, watchlist, type Section } from "@/lib/dashboard/navigation";
-import { getEconomicCalendar, getMarketHistory, getMarketStatus, getProviderHealth, FRED_SERIES } from "@/lib/providers/market";
+import { getMarketSummary } from "@/lib/dashboard/summary";
+import { getPulse } from "@/lib/dashboard/pulse";
+import { getEconomicCalendar, getMarketHistory, getMarketStatus, getNyFedSofr, getProviderHealth, getTreasuryCashBalance, FRED_SERIES } from "@/lib/providers/market";
 import { isIsoDate, normaliseSymbol } from "@/lib/providers/types";
-import { DTCC_MAX_BYTES, getCftcPositioning, getSecFilings, getSecHoldings, parseDtccCsv } from "@/lib/intelligence";
+import { DTCC_MAX_BYTES, getCftcHealth, getCftcPositioning, getSecFilings, getSecHoldings, parseDtccCsv } from "@/lib/intelligence";
 import { refreshProviders } from "@/lib/services/refresh";
 import { allowRequest, limitedBody, mediaType, sameOrigin, validCronSecret } from "@/lib/services/request";
 
@@ -24,6 +26,8 @@ const rangeSchema = z.object({
   start: dateSchema.optional(), end: dateSchema.optional(),
   limit: z.coerce.number().int().min(1).max(1000).optional(),
 }).refine(value => !value.start || !value.end || value.start <= value.end);
+const publicMacroLimit = z.coerce.number().int().min(1).max(365).optional();
+const treasuryRangeSchema = rangeSchema.safeExtend({ limit: publicMacroLimit });
 
 function respond(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -49,6 +53,12 @@ export async function GET(request: Request, context: Context) {
   if (!allowRequest(`read:${access.mode === "authenticated" ? access.userId : "local"}`, 45)) return fail(429, "rate_limit", "Too many requests. Retry shortly.");
   try {
     switch (route) {
+      case "market/pulse": return respond(demoEnabled() ? { index: null, stories: [], today: null } : await getPulse());
+      case "market/summary": {
+        const days = z.coerce.number().int().min(1).max(366).safeParse(params.get("days") ?? 31);
+        if (!days.success) return fail(400, "invalid_range", "Choose a range from 1 to 366 days.");
+        return respond(await getMarketSummary(access, days.data));
+      }
       case "dashboard": {
         const section = params.get("section") ?? "overview";
         if (!pathSet.has(section as Section)) return fail(400, "invalid_section", "Choose an available dashboard section.");
@@ -82,6 +92,16 @@ export async function GET(request: Request, context: Context) {
       }
       case "credit/spreads": return respond((await getDashboard("credit", 31, access)).credit);
       case "macro/liquidity": return respond((await getDashboard("macro", 93, access)).charts.macro);
+      case "macro/sofr": {
+        const limit = publicMacroLimit.safeParse(params.get("limit") ?? undefined);
+        if (!limit.success) return fail(400, "invalid_limit", "Choose a limit from 1 to 365 sessions.");
+        return respond(demoEnabled() ? { state: "demo", data: [] } : await getNyFedSofr(limit.data));
+      }
+      case "macro/treasury-cash": {
+        const query = treasuryRangeSchema.safeParse(Object.fromEntries(params));
+        if (!query.success) return fail(400, "invalid_range", "Choose a valid date range and a limit from 1 to 365 sessions.");
+        return respond(demoEnabled() ? { state: "demo", data: [] } : await getTreasuryCashBalance(query.data));
+      }
       case "volatility": return respond(await getDashboard("volatility", 93, access));
       case "breadth": return respond((await getDashboard("breadth", 93, access)).tables);
       case "rotation": return respond(await getDashboard("rotation", 93, access));
@@ -122,7 +142,7 @@ export async function GET(request: Request, context: Context) {
         const ranked = [...holdings.data].sort((left, right) => right.valueUsd - left.valueUsd);
         return respond({ ...holdings, total: ranked.length, data: ranked.slice(offset.data, offset.data + 100) });
       }
-      case "providers/health": return respond(demoEnabled() ? demoDashboard().health : getProviderHealth());
+      case "providers/health": return respond(demoEnabled() ? demoDashboard().health : [...getProviderHealth(), getCftcHealth()]);
       case "watchlists": return respond(access.mode === "authenticated" ? await listWatchlists(access) : []);
       case "alerts": return respond(access.mode === "authenticated" ? await listAlerts(access) : []);
       case "alerts/rules": return respond(access.mode === "authenticated" ? await listAlertRules(access) : []);

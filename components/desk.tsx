@@ -37,7 +37,7 @@ const descriptions: Record<Section, string> = {
 const historicalMsg = "Configure a supported daily history provider. Intraday snapshots cannot fill a daily history gap.";
 const macroMsg = "Connect FRED and check series coverage under Data Sources & Health.";
 const noCds = "Market spread unavailable — insufficient pricing information.";
-const quoteMsg = "Connect Finnhub to load quotes for the watchlist.";
+const quoteMsg = "Connect Alpaca or Finnhub to load quotes for the watchlist.";
 
 export function Desk({ section, title, symbol }: { section: Section; title: string; symbol?: string }) {
   const { range, setRange, demo } = useDesk();

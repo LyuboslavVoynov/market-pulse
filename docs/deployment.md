@@ -44,11 +44,11 @@ Use `.env.example` for the provider keys and optional source configuration. For 
 
 The Hobby plan has a 4.5 MB function payload limit. Import supported DTCC credit CSV reports in small files. The application caps the CSV content at 4 MB. Run larger ingestion jobs off the request path. [Vercel Functions limits](https://vercel.com/docs/functions/limitations)
 
-## Scheduled refresh
+## Dashboard refresh
 
-**Refresh market data** runs from GitHub Actions. Add the repository variable `NEXT_PUBLIC_SUPABASE_URL` and the secrets `SUPABASE_SECRET_KEY`, `FRED_API_KEY`, and `FINNHUB_API_KEY` as applicable. Add the authorized storage flags as repository variables when permitted. Run the workflow manually to validate the configuration, then set `MARKETPULSE_ENABLE_SCHEDULED_INGEST=true` to enable the two weekday jobs.
+**Refresh market data** runs from GitHub Actions. Add the repository variable `NEXT_PUBLIC_SUPABASE_URL` and the secrets `SUPABASE_SECRET_KEY`, `FRED_API_KEY`, and `FINNHUB_API_KEY` as applicable. Add the authorized storage flags as repository variables when permitted. This workflow runs manually only.
 
-The bundled jobs run at 15:37 UTC for quotes and 21:42 UTC for FRED reads. GitHub can delay schedules and private repositories draw from their included Actions minutes. Review usage in GitHub and adjust the schedule to your provider and hosting quotas. No Vercel scheduler is needed for these jobs. [GitHub scheduled events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) · [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage)
+The visible dashboard requests the market summary and pulse every five minutes. Hidden tabs pause polling and refresh stale data on return. Closing the dashboard stops polling.
 
 Run the corresponding job locally with `npm run ingest:quotes` or `npm run backfill:fred`. For saved observations, verify the outcome in **Data Sources & Health**. Provider availability and storage rights determine which histories can be populated.
 

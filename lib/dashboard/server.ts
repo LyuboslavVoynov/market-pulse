@@ -4,7 +4,7 @@ import { listAlerts, listAlertRules, listWatchlists } from "@/lib/db/private";
 import { readCdsTransactions } from "@/lib/db/cds";
 import type { Access } from "@/lib/db/auth";
 import { readStoredMacroSeries, readStoredProviderHealth, readStoredQuotes } from "@/lib/db/market";
-import { getAiCompanyFinancials, getCftcHealth, getCftcPositioning, getCompanyFactsHealth, getSecFilings, getSecHealth, isComparableFiveYearCds, resolveDtccLifecycles } from "@/lib/intelligence";
+import { comparableFiveYearUsdCds, getAiCompanyFinancials, getCftcHealth, getCftcPositioning, getCompanyFactsHealth, getSecFilings, getSecHealth } from "@/lib/intelligence";
 import { FRED_SERIES, fredBasisPointScale, getEconomicCalendar, getMacroSeries, getMarketHistory, getMarketQuotes, getMarketStatus, getNyFedSofr, getProviderHealth, getTreasuryCashBalance, type Observation, type HistoricalPrice, type Quote, type MacroQuery, type MacroResult } from "@/lib/providers/market";
 import { demoDashboard } from "./demo";
 import { emptyDashboard, type ChartLine, type DashboardData, type Metric } from "./model";
@@ -22,7 +22,7 @@ const activeSeries: Partial<Record<Section, readonly string[]>> = {
 const day = (date: Date) => date.toISOString().slice(0, 10);
 type DashboardMacroResult = MacroResult & { storedUnits?: string; storedFrequency?: string };
 
-function quoteMetric(symbol: string, quote?: Quote): Metric {
+export function quoteMetric(symbol: string, quote?: Quote): Metric {
   return {
     symbol, name: instrumentNames[symbol] ?? symbol, value: quote?.price ?? null,
     change: quote?.changePercent ?? null, unit: "%", format: "price",
@@ -291,16 +291,12 @@ export async function getDashboard(section: Section, days: number, access: Acces
   }
   if (section === "cds" && access.mode === "authenticated") {
     const rows = await readCdsTransactions(access, { limit: 1000 }).catch(() => []);
-    const active = resolveDtccLifecycles(rows).filter(item =>
-      item.state === "active" && item.latest.referenceEntity && isComparableFiveYearCds(item.latest, {
-        currency: "USD", seniority: "SNRFOR", restructuring: "XR14",
-      }),
-    );
+    const active = comparableFiveYearUsdCds(rows);
     if (active.length) data.tables.push({
       title: "Comparable five-year USD CDS",
       description: "Active senior unsecured contracts with the XR14 restructuring convention, a reported reference identifier and an explicit spread. Maturity tolerance is six months.",
       columns: ["Reference entity", "Reference ID", "Spread (bp)", "Executed", "Maturity", "Method"],
-      rows: active.map(({latest: row}) => [row.referenceEntity, row.referenceId, row.spreadBps, row.executionAt, row.maturityDate, row.spreadMethodology]),
+      rows: active.map(row => [row.referenceEntity, row.referenceId, row.spreadBps, row.executionAt, row.maturityDate, row.spreadMethodology]),
     });
     if (rows.length) data.tables.push({
       title: "Imported DTCC reports",
