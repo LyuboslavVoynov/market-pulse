@@ -16,5 +16,6 @@ export type MarketSummaryData = {
 };
 export type Metric = {
   symbol: string; name: string; value: number | null; change: number | null;
+  previousClose?: number; previousDate?: string;
   freshness: string; provider?: string; asOf?: string; refreshedAt?: string;
 };

@@ -20,6 +20,7 @@ test("keeps the snapshot on one laptop screen and reflows on phones", async ({ p
   await expect(page.getByRole("heading", { name: /Fear & Greed/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Market drivers/ })).toBeVisible();
   await expect(page.getByRole("heading",{name:/Market benchmarks/})).toBeVisible();
+  await expect(page.getByLabel("Intraday credit stress")).toContainText("Waiting for matched trades");
   await expect(page.getByLabel("Leadership gap")).toContainText("Waiting for current trades");
   await expect(page.getByRole("link",{name:/ICE settlements/})).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);

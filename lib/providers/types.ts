@@ -13,6 +13,7 @@ export interface Quote {
   symbol: string;
   price: number;
   previousClose: number;
+  previousDate: string;
   open: number | null;
   high: number | null;
   low: number | null;

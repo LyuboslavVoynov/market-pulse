@@ -39,7 +39,7 @@ function parseSnapshot(symbol: string, payload: unknown, now: number): Quote | u
   const change = trade.p - previous.c;
   const stale = now - trade.t > 20 * 60_000;
   return {
-    symbol, price: trade.p, previousClose: previous.c,
+    symbol, price: trade.p, previousClose: previous.c, previousDate: easternDate.format(previous.t),
     open: current?.o ?? null, high: current?.h ?? null, low: current?.l ?? null,
     change, changePercent: change / previous.c * 100,
     observedAt: new Date(trade.t).toISOString(), retrievedAt: new Date(now).toISOString(),
@@ -53,8 +53,8 @@ export async function getAlpacaQuotes(symbols: readonly string[]): Promise<Provi
   if (!headers) return { data: [], state: "unconfigured", message: credentialsMessage };
   const normalized = symbols.map(normaliseSymbol);
   const selected = [...new Set(normalized.filter(symbol => symbol !== null))];
-  if (normalized.includes(null) || selected.length < 1 || selected.length > 24) {
-    return { data: [], state: "unavailable", message: "Supply 1–24 supported ticker symbols." };
+  if (normalized.includes(null) || selected.length < 1 || selected.length > 25) {
+    return { data: [], state: "unavailable", message: "Supply 1–25 supported ticker symbols." };
   }
 
   const url = new URL("https://data.alpaca.markets/v2/stocks/snapshots");

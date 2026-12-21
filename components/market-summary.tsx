@@ -10,12 +10,13 @@ import { calendarDelay, seriesStatus, tradeStatus } from "@/lib/dashboard/freshn
 import type { getPulse } from "@/lib/dashboard/pulse";
 import type { ChartLine, MarketSummaryData, Metric } from "@/lib/dashboard/model";
 import { sectorSymbols } from "@/lib/dashboard/navigation";
+import { creditMonitor } from "@/lib/dashboard/credit-monitor";
 import styles from "./snapshot.module.css";
 
 const equity = ["SPY", "QQQ", "DIA", "IWM", "RSP", "SMH", "EFA"];
-const assets = ["TLT", "LQD", "HYG", "GLD", "USO", "UUP"];
+const assets = ["TLT", "IEF", "LQD", "HYG", "GLD", "USO", "UUP"];
 const names: Record<string, string> = {
-  DIA: "Dow 30", EFA: "Developed ex-US", GLD: "Gold", USO: "Oil futures", UUP: "US dollar",
+  IEF: "7–10 yr Treasury", DIA: "Dow 30", EFA: "Developed ex-US", GLD: "Gold", USO: "Oil futures", UUP: "US dollar",
   RSP: "S&P equal weight", TLT: "20+ yr Treasury", LQD: "IG bonds", HYG: "High yield",
 };
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -149,6 +150,7 @@ function Snapshot() {
     return {name,value:row && timely(row) ? row.change : null};
   });
   const scale=Math.max(0.01,...leaders.map(row=>Math.abs(row.value ?? 0)));
+  const credit=creditMonitor(quotes,now,failed);
   const lead=leadership(leaders[0].value,leaders[1].value);
   const providers = [...new Set(instruments?.map(row => row.provider).filter(Boolean))];
   return <main id="main" className={styles.board}>
@@ -220,6 +222,16 @@ function Snapshot() {
         <div><b>Leadership gap</b> <strong>{lead.gap===null?"—":(lead.gap>0?"+":"")+lead.gap.toFixed(2)+" pp"}</strong> <small>S&amp;P minus equal weight · since close</small></div>
         <span>{lead.note}</span>
         {data?.previousGap && <small>Previous gap · {date.format(new Date(data.previousGap.date+"T12:00Z"))} · {data.previousGap.value>0?"+":""}{data.previousGap.value.toFixed(2)} pp</small>}
+      </div>
+      <div className={styles.creditMonitor} aria-label="Intraday credit stress" role="group">
+        <div><b>Credit stress · ETF proxy</b> <Fresh label={credit.status} /></div>
+        {credit.rows.map(row=><div className={styles.creditPair} key={row.symbol}
+          title={row.prior ? "Prior ratio "+row.prior.toFixed(4)+" · change since previous close" : "Needs trades within five minutes of each other and matching prior closes"}>
+          <span>{row.symbol} / IEF</span><span>{row.ratio?.toFixed(4) ?? "—"}</span>
+          <Change value={row.change} unit="%" /><small>vs close</small>
+        </div>)}
+        <span className={credit.tone==="down" ? styles.down : credit.tone==="up" ? styles.up : undefined}
+          title="Both ratios must move at least 0.10% in the same direction for a broad stress signal. Interest rates and distributions also affect ETF prices.">{credit.signal}</span>
       </div>
     </section>
     {data && <>
