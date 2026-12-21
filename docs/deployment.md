@@ -20,7 +20,7 @@ Polling runs in visible tabs only. All refreshes are snapshots, with no schedule
 
 | Endpoint | Visible tab cadence | Snapshot cache |
 | --- | --- | --- |
-| /api/market/prices | 15 seconds for 24 IEX instruments, sectors and intraday breadth | 5 seconds |
+| /api/market/prices | 15 seconds for 25 IEX instruments, sector breadth and credit ratios | 5 seconds |
 | /api/market/pulse | 2 minutes for news and sentiment | 60 seconds |
 | /api/market/summary | 5 minutes for daily and weekly signals | 60 seconds |
 | /api/market/calendar | 5 minutes, switching to 30 seconds for the first hour after a scheduled release until the actual arrives | 15 seconds |
