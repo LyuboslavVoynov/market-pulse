@@ -25,7 +25,7 @@
 .scale i {position:absolute;background:white;width:3px;height:13px;top:-4px;transform:translateX(-50%);box-shadow:0 0 0 1px #111}
 .story {display:grid;grid-template-columns:5ch 11ch minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
 .story span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.lead a small {color:var(--dim)}
+.lead .interactive small {color:var(--dim)}
 .board b {color:var(--bright); display:inline-block; min-width:4ch}
 .grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
 .board section {margin-bottom:7px; border:1px solid var(--line)}
@@ -71,7 +71,7 @@
 }
 
 .calendar {display:flex;align-items:stretch;flex-wrap:wrap}
-.calendar a,.calendar span {flex:1 1 auto;padding:5px 8px;border-left:1px solid var(--line);color:var(--bright)}
+.calendar .interactive,.calendar span {flex:1 1 auto;padding:5px 8px;border-left:1px solid var(--line);color:var(--bright)}
 .calendar time {margin-right:9px;color:var(--ink);font-weight:bold}
 .calendar span {color:var(--dim)}
 @media(max-width:1050px){.calendar {display:grid;grid-template-columns:minmax(0,1fr)}}
@@ -85,10 +85,10 @@
 
 .calendar h2 {display:grid;grid-template-columns:auto auto;column-gap:10px;row-gap:2px}
 .calendar output {grid-column:1/-1;font:600 12px Consolas,monospace;color:#ffda8b}
-.calendar a[data-next="true"] {box-shadow:inset 0 -2px var(--ink)}
+.calendar .interactive[data-next="true"] {box-shadow:inset 0 -2px var(--ink)}
 @media(min-width:1051px) and (max-width:1200px){
   .calendar h2 {grid-template-columns:auto}
-  .calendar a {flex:1 1 0;min-width:0}
+  .calendar .interactive {flex:1 1 0;min-width:0}
 }
 
 @media(min-width:1051px) and (max-height:999px){
@@ -170,7 +170,7 @@
 }
 @media(max-width:700px){
   .bars {grid-template-columns:1fr}
-  .board .bench tr {display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr}
+
   .board .bench :is(th,td){display:block;white-space:normal;overflow-wrap:anywhere}
   .board .bench th:nth-child(n+5){display:none}
   .board .bench td:nth-child(n+5){grid-column:span 2;text-align:left}
@@ -211,3 +211,89 @@
 @media(max-width:1100px){
   .creditMonitor {border-left:0;border-top:1px solid var(--line);padding:5px 3px}
 }
+
+.interactive {cursor:pointer}
+.interactive:hover,.interactive:focus-within {background-color:var(--line)}
+.board .interactive button {padding:0;border:none;color:inherit;text-align:inherit}
+.guide {position:fixed;inset:0;margin:auto;width:min(420px,94vw);background:var(--paper);color:var(--bright);border:1px solid var(--bar);box-shadow:0 12px 50px #0008;font:15px/1.5 Arial,sans-serif}
+.guide::backdrop {background:#020810aa}
+.guide article {padding:18px}
+.guide header {flex-wrap:nowrap;color:var(--ink);font:600 16px/1.3 Consolas,monospace}
+.guide button {font:13px Arial,sans-serif}
+.guide a {display:inline-block;margin-top:14px;color:var(--ink)}
+
+.shortcuts {display:none}
+
+@media (max-width:720px) {
+  .board {
+    font-size:13px;
+    line-height:1.35;
+    -webkit-text-size-adjust:100%;
+    padding:4px 8px max(16px,env(safe-area-inset-bottom));
+  }
+  .board > header {display:grid;grid-template-columns:1fr auto;gap:0 6px;padding-bottom:4px}
+  .board > header > span {grid-column:1;font-size:11px}
+  .board > header > button {grid-area:1/2/3/3}
+  .board > header > .regime {grid-column:1/-1;margin-top:5px}
+  .regime summary,.factor {min-height:44px;align-items:center}
+  .regime summary {padding:7px 8px}
+  .regime summary::-webkit-details-marker {display:none}
+  .regime > div {position:static;width:100%;padding:9px}
+  .shortcuts {
+    display:grid;grid-template-columns:repeat(4,1fr);position:sticky;top:0;z-index:4;
+    background:var(--paper);border-bottom:1px solid var(--line);margin-bottom:8px;
+  }
+  .shortcuts a {display:grid;place-items:center;color:#bcdcff;font:600 13px Arial,sans-serif}
+  .shortcuts a,.board header button,.guide a,.interactive,.grid td {min-height:44px}
+  .lead,.calendar,.grid {scroll-margin-top:52px}
+  .board h2 {font-size:14px;padding:8px;gap:4px}
+  .board section {margin-bottom:10px}
+  .board .bench table {display:grid}
+  .board .bench tr {
+    display:grid;grid-template-columns:minmax(0,1fr) 8.5ch 8.5ch 10ch;
+    align-items:center;border-bottom:1px solid var(--line);padding:5px 4px;
+  }
+  .board .bench :is(th,td) {border:0;padding:2px;font-size:inherit;white-space:normal;overflow-wrap:normal}
+  .board .bench th {font-size:12px}
+  .board .bench th:nth-child(n+5) {display:none}
+  .board .bench td:nth-child(n+5) {font-size:12px;grid-column:span 2}
+  .board .bench td:nth-child(5) {text-align:left}
+  .board .bench td:nth-child(6) {text-align:right}
+  .board .bench a {display:inline-flex;align-items:center;min-height:44px}
+  .overview .story {min-height:58px;grid-template-columns:1fr auto;gap:2px 8px}
+  .overview .story span {grid-column:1/-1;grid-row:2;font:14px/1.35 Arial,sans-serif;-webkit-line-clamp:3}
+  .overview .story small:last-child {grid-column:2;overflow-wrap:anywhere}
+  .overview .gauge {grid-template-columns:auto 1fr}
+  .calendar h2 {grid-template-columns:auto 1fr}
+  .calendar h2 small {text-align:right}
+  .calendar .interactive {padding:10px 8px;border:0;border-bottom:1px solid var(--line)}
+  .figures {display:grid;grid-template-columns:repeat(3,1fr);font-size:12px;margin-top:6px;gap:2px}
+  .figures b {grid-row:2;font-size:14px}
+  .bars {grid-template-columns:1fr;gap:0}
+  .bars>div,.creditPair {border-bottom:1px solid var(--line)}
+  .leadership,.overview {grid-template-columns:minmax(0,1fr)}
+  .gap {padding:8px 0}
+  .gap>span {font-size:14px}
+  .creditPair {align-items:center;gap:3px}
+  .grid td {height:46px}
+  .grid td:first-child {overflow-wrap:anywhere}
+  .grid td:first-child b,.grid td .fresh {display:block}
+  .grid td .fresh {font-size:11px;text-align:right}
+  .breadth .interactive {padding:10px 0}
+  .guide {max-height:90dvh;overflow:auto;overscroll-behavior:contain}
+  .guide a {line-height:44px}
+  .interactive:active,.shortcuts a:active {background:var(--bar)}
+}
+@media (max-width:374px) {
+  .board {font-size:12px;padding-inline:4px}
+  .board .bench tr {grid-template-columns:minmax(0,1fr) 8ch 8ch 9ch;padding-inline:1px}
+  .board .bench td:nth-child(n+5) {font-size:11px}
+}
+@media (min-width:721px) and (max-width:950px) and (pointer:coarse) {
+  .interactive,.board header button,.regime summary {min-height:44px}
+  .board td {height:44px}
+  .board {padding-inline:max(10px,env(safe-area-inset-left),env(safe-area-inset-right))}
+}
+
+.guide .takeaway {color:var(--bright);padding:10px 0 14px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.guide article > p:last-of-type {color:#b6cbe1;font-size:14px}

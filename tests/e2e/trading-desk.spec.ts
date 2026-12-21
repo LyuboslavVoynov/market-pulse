@@ -92,3 +92,45 @@ test("calendar checks pending actuals every 30 seconds without refreshing daily 
   expect(calls).toBe(2);
   expect(summaries).toBe(initial);
 });
+
+test("explains data cells and keyboard selections without leaving the snapshot", async ({page}) => {
+  await page.route("**/api/market/calendar", route => route.fulfill({json:{
+    start:"2026-12-21", end:"2026-12-27",
+    events:[{date:"2026-12-22", title:"CPI m/m", url:"https://www.bls.gov/cpi/"}],
+  }}));
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  await page.getByText("546.82").click();
+  await expect(dialog).toContainText("+1.20% vs close");
+  await expect(dialog).toContainText("Larger companies");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", {name:/SPY S&P 500 ETF/})).toBeFocused();
+  await page.getByRole("button", {name:"High yield",exact:true}).press("Enter");
+  await expect(dialog).toContainText("3.7 percentage points");
+  await dialog.getByText("Close").click();
+  await page.getByText("CPI m/m").click();
+  await expect(dialog).toContainText("consumer prices");
+  await expect(dialog.getByRole("link")).toHaveAttribute("href","https://www.bls.gov/cpi/");
+});
+
+test.describe("Phone dashboard", () => {
+  test.use({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+
+  test("jumps to quotes and opens explanations by touch", async ({page}) => {
+    await page.goto("/");
+    const quote = page.getByRole("row", {name:/SPY.*546.82/});
+    await expect(quote).toBeVisible();
+    for (const [width,height] of [[320,568],[375,667],[430,932],[844,390],[390,844]]) {
+      await page.setViewportSize({width,height});
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      expect((await quote.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole("link",{name:"Markets"}).tap();
+    await expect(quote).toBeInViewport();
+    await quote.getByText("546.82").tap();
+    await expect(page.getByRole("dialog")).toBeInViewport();
+    await page.getByRole("button",{name:"Close",exact:true}).tap();
+    await page.getByRole("link",{name:"Overview"}).tap();
+    await expect(page.getByRole("heading",{name:"MarketPulse"})).toBeInViewport();
+  });
+});
